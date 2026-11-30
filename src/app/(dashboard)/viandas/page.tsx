@@ -259,7 +259,7 @@ export default function ViandasPage() {
                 }}
               />
             </div>
-            <p className="text-xs text-muted-foreground mt-1">se aplica a todo el mes al guardar</p>
+            <p className="text-xs text-muted-foreground mt-1">se aplica a todo el mes y queda para los siguientes</p>
           </CardContent>
         </Card>
         <Card>

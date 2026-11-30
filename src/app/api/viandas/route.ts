@@ -16,8 +16,9 @@ function monthRange(mes: string) {
 
 /**
  * GET /api/viandas?mes=YYYY-MM
- * Devuelve los días cargados del mes y el último precio conocido
- * (para prefijar el precio en meses nuevos).
+ * Devuelve los días cargados del mes y el precio vigente a ese mes
+ * (el del último día cargado hasta entonces), para prefijarlo en
+ * meses nuevos.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -43,7 +44,11 @@ export async function GET(request: NextRequest) {
         where: { fecha: { gte: desde, lt: hasta } },
         orderBy: { fecha: 'asc' },
       }),
-      prisma.viandaDay.findFirst({ orderBy: { fecha: 'desc' } }),
+      // Precio vigente para un mes sin cargar: el del último día cargado
+      // hasta ese mes (un aumento queda para todos los meses siguientes).
+      prisma.viandaDay
+        .findFirst({ where: { fecha: { lt: hasta } }, orderBy: { fecha: 'desc' } })
+        .then((d) => d ?? prisma.viandaDay.findFirst({ orderBy: { fecha: 'asc' } })),
       prisma.viandaDay.findMany({
         where: { fecha: { gte: historialDesde, lt: hasta } },
         select: { fecha: true, cantidad: true, precio: true },

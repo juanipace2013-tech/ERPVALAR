@@ -105,4 +105,43 @@ describe('consultarPersona: datos', () => {
     })
     expect((await consultarPersona('20123456786')).condicionIva).toBe('MONOTRIBUTO')
   })
+
+  it('empleador: impuesto 301 activo → true, con forma jurídica, fecha de contrato y mes de cierre', async () => {
+    soap.postSoap.mockResolvedValue({
+      status: 200,
+      text: respuesta(
+        `${datosGenerales('<tipoClave>CUIT</tipoClave><tipoPersona>JURIDICA</tipoPersona><razonSocial>ACME SRL</razonSocial><fechaContratoSocial>2011-03-15T00:00:00-03:00</fechaContratoSocial><formaJuridica>SRL</formaJuridica><mesCierre>12</mesCierre>')}` +
+          '<datosRegimenGeneral>' +
+          '<impuesto><descripcionImpuesto>IVA</descripcionImpuesto><estadoImpuesto>AC</estadoImpuesto><idImpuesto>30</idImpuesto></impuesto>' +
+          '<impuesto><descripcionImpuesto>EMPLEADOR-APORTES SEG. SOCIAL</descripcionImpuesto><estadoImpuesto>AC</estadoImpuesto><idImpuesto>301</idImpuesto></impuesto>' +
+          '</datosRegimenGeneral>'
+      ),
+    })
+    const p = await consultarPersona('30711111118')
+    expect(p).toMatchObject({
+      empleador: true,
+      fechaContratoSocial: '2011-03-15',
+      formaJuridica: 'SRL',
+      mesCierre: 12,
+      condicionIva: 'RESPONSABLE_INSCRIPTO',
+    })
+    expect(p.impuestosActivos.map((i) => i.id)).toEqual(['30', '301'])
+  })
+
+  it('empleador dado de baja (301 no activo) o sin régimen general → false, y campos societarios null', async () => {
+    soap.postSoap.mockResolvedValue({
+      status: 200,
+      text: respuesta(
+        `${datosGenerales('<tipoClave>CUIT</tipoClave><tipoPersona>JURIDICA</tipoPersona>')}` +
+          '<datosRegimenGeneral><impuesto><descripcionImpuesto>EMPLEADOR-APORTES SEG. SOCIAL</descripcionImpuesto><estadoImpuesto>BD</estadoImpuesto><idImpuesto>301</idImpuesto></impuesto></datosRegimenGeneral>'
+      ),
+    })
+    expect(await consultarPersona('30711111118')).toMatchObject({
+      empleador: false,
+      impuestosActivos: [],
+      fechaContratoSocial: null,
+      formaJuridica: null,
+      mesCierre: null,
+    })
+  })
 })

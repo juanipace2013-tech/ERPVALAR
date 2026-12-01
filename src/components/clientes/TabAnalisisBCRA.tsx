@@ -22,6 +22,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
+import DatosArcaCard from './DatosArcaCard'
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
@@ -290,6 +291,8 @@ export default function TabAnalisisBCRA({ cuit }: Props) {
         </CardContent>
       </Card>
 
+      <DatosArcaCard cuit={cuit} />
+
       {/* Deudas por entidad */}
       {entidades.length > 0 ? (
         <Card>
@@ -418,7 +421,7 @@ export default function TabAnalisisBCRA({ cuit }: Props) {
       </Card>
 
       <p className="text-xs text-gray-400 text-right">
-        Datos del BCRA - Central de Deudores. Cache de 1 hora.
+        Datos del BCRA - Central de Deudores. Cache de 24 horas.
       </p>
     </div>
   )

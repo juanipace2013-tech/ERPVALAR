@@ -41,6 +41,19 @@ export interface PersonaPadron {
   condicionIva: CondicionIva
   domicilio: { direccion: string; localidad: string; provincia: string; codigoPostal: string }
   actividadPrincipal: string | null
+  /**
+   * Empleador: impuesto de seguridad social como empleador (301) activo. ARCA
+   * NO informa la cantidad de empleados (F.931, secreto fiscal): solo sí/no.
+   */
+  empleador: boolean
+  /** Impuestos activos del régimen general (id + descripción de ARCA). */
+  impuestosActivos: { id: string; descripcion: string }[]
+  /** Fecha del contrato social (YYYY-MM-DD) si ARCA la informa; null si no. */
+  fechaContratoSocial: string | null
+  /** Forma jurídica según ARCA ("SRL", "SA"...) si la informa; null si no. */
+  formaJuridica: string | null
+  /** Mes de cierre de ejercicio (1-12) si ARCA lo informa. */
+  mesCierre: number | null
   /** Observaciones de ARCA que no impiden devolver los datos (errorConstancia). */
   observaciones: string[]
 }
@@ -77,7 +90,23 @@ export function provincia(descripcion: string): string {
   return PROVINCIAS.find((p) => normalize(p) === d) ?? ''
 }
 
-type Impuesto = { idImpuesto?: string; estadoImpuesto?: string }
+type Impuesto = { idImpuesto?: string; estadoImpuesto?: string; descripcionImpuesto?: string }
+
+/** Impuesto 301 = "EMPLEADOR-APORTES SEG. SOCIAL" (se acepta también por descripción). */
+const ID_IMPUESTO_EMPLEADOR = '301'
+
+function impuestosActivos(ret: Record<string, unknown>): { id: string; descripcion: string }[] {
+  const general = ret.datosRegimenGeneral as { impuesto?: Impuesto | Impuesto[] } | undefined
+  return list(general?.impuesto)
+    .filter((i) => i.estadoImpuesto === 'AC')
+    .map((i) => ({ id: String(i.idImpuesto ?? ''), descripcion: String(i.descripcionImpuesto ?? '') }))
+}
+
+/** "2011-03-15T00:00:00-03:00" o "2011-03-15" → "2011-03-15"; cualquier otra cosa → null. */
+function soloFecha(v: unknown): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? ''))
+  return m ? m[1] : null
+}
 
 function condicionIva(ret: Record<string, unknown>): CondicionIva {
   if (ret.datosMonotributo) return 'MONOTRIBUTO'
@@ -132,6 +161,8 @@ export async function consultarPersona(cuitInput: string): Promise<PersonaPadron
       ?.actividad
   )
   const principal = actividades.find((a) => a.orden === '1') ?? actividades[0]
+  const impuestos = impuestosActivos(ret)
+  const mesCierre = Number(dg.mesCierre)
 
   return {
     cuit,
@@ -149,6 +180,11 @@ export async function consultarPersona(cuitInput: string): Promise<PersonaPadron
       codigoPostal: dom.codPostal ?? '',
     },
     actividadPrincipal: principal?.descripcionActividad ?? null,
+    empleador: impuestos.some((i) => i.id === ID_IMPUESTO_EMPLEADOR || /EMPLEADOR/i.test(i.descripcion)),
+    impuestosActivos: impuestos,
+    fechaContratoSocial: soloFecha(dg.fechaContratoSocial),
+    formaJuridica: dg.formaJuridica ? String(dg.formaJuridica) : null,
+    mesCierre: Number.isInteger(mesCierre) && mesCierre >= 1 && mesCierre <= 12 ? mesCierre : null,
     observaciones,
   }
 }

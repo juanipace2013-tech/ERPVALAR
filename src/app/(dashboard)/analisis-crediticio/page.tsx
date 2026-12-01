@@ -1,5 +1,6 @@
 'use client'
 
+import DatosArcaCard from '@/components/clientes/DatosArcaCard'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { useSearchParams, useRouter } from 'next/navigation'
@@ -890,6 +891,8 @@ export default function AnalisisCrediticioPage() {
               </div>
             </CardContent>
           </Card>
+
+          <DatosArcaCard cuit={result.cuit} className="print:shadow-none print:break-inside-avoid" />
 
           {/* Tabla deudas por entidad */}
           {entidades.length > 0 ? (

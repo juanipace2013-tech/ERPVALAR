@@ -238,12 +238,12 @@ model Customer {
 
   // FCE MiPyME: el cliente figura en el padrón ARCA de empresas grandes →
   // facturas A por encima del monto mínimo vigente salen como FCE (201)
-  fceObligado Boolean @default(false)
+  fceObligado    Boolean @default(false)
   // Opción de transferencia de la FCE (Opcional 27 de ARCA) que exige el
   // cliente: 'SCA' (Sistema de Circulación Abierta) o 'ADC' (Agente de
   // Depósito Colectivo, p. ej. Central Puerto). No se puede cambiar después
   // de emitir: hay que anular con NC y refacturar.
-  fceTransmision String @default("SCA")
+  fceTransmision String  @default("SCA")
 
   // El cliente exige siempre certificado de calidad de las válvulas (p. ej.
   // grupo Techint): sus remitos nacen con solicitaCertificadoCalidad tildado.
@@ -4038,4 +4038,38 @@ model MlOrderInvoice {
   updatedAt          DateTime @updatedAt
 
   @@map("ml_order_invoices")
+}
+
+// ========================================
+// RIESGO DE CLIENTES (ARCA + BCRA)
+// ========================================
+
+// Base pública de facturas apócrifas de ARCA (listado completo descargable,
+// ~46.000 CUIT). Se recarga entera en cada corrida del monitor de riesgo
+// (src/lib/riesgo/apoc.ts); cargadoEl = fecha de la última carga.
+model ApocCuit {
+  cuit             String    @id
+  fechaCondicion   DateTime? @db.Date
+  fechaPublicacion DateTime? @db.Date
+  cargadoEl        DateTime  @default(now())
+
+  @@map("apoc_cuits")
+}
+
+// Última foto del riesgo de un CUIT de la cartera. El monitor
+// (/api/cron/monitor-riesgo-clientes) la compara con la consulta nueva para
+// avisar por mail cuando un cliente empeora.
+model CustomerRiskSnapshot {
+  cuit              String    @id
+  situacionPeor     Int? // peor situación BCRA (0 = sin deuda); null = BCRA nunca respondió
+  chequesRechazados Int?
+  montoDeuda        Decimal?  @db.Decimal(18, 2) // en miles de pesos, como lo informa el BCRA
+  arcaActivo        Boolean? // null = ARCA no respondió
+  empleador         Boolean?
+  apocrifo          Boolean   @default(false)
+  bcraRevisadoEl    DateTime?
+  revisadoEl        DateTime  @default(now())
+
+  @@index([revisadoEl])
+  @@map("customer_risk_snapshots")
 }

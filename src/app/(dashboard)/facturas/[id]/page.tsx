@@ -31,6 +31,8 @@ import { formatCurrency as formatCurrencyAR } from '@/lib/utils'
 import { calcularImportesNc, calcularNcImporte, parseNumeroAr, type ContextoNc, type LineaAcreditable } from '@/lib/facturacion/nc-unidades'
 import { esCbteExportacion } from '@/lib/arca/fex-params'
 import { esClienteExterior, etiquetaIdFiscal, idFiscalParaMostrar } from '@/lib/cliente-exterior'
+import { DIAS_ATRAS_NC, fechaMinimaNc, resolverFechaNc } from '@/lib/facturacion/fecha-nc'
+import { fechaYmdLocal } from '@/lib/facturacion/factura-directa-form'
 import { estadoSubidaMl, etiquetaColppyAsociado, ncRequiereRegistroColppy, puedeReintentarColppy } from '@/lib/facturacion/factura-directa-ui'
 
 interface InvoiceItem {
@@ -200,6 +202,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   // Devolución: ¿las unidades vuelven a quedar pendientes en la cotización? (default no)
   const [ncPendiente, setNcPendiente] = useState(false)
   const [ncFceRechazada, setNcFceRechazada] = useState(false)
+  // Fecha de emisión de la NC (YYYY-MM-DD), como en Colppy: default hoy
+  const [ncFecha, setNcFecha] = useState('')
   const [ncLoading, setNcLoading] = useState(false)
   // Factura E: carga manual en Colppy (pegar el id)
   const [colppyIdManual, setColppyIdManual] = useState('')
@@ -316,8 +320,10 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         motivo?: string
         netoParcial?: number
         unidades?: Array<{ index: number; cantidad: number }>
+        fechaEmision?: string
       } = {
         modo: ncModo,
+        fechaEmision: ncFecha || undefined,
         motivo: ncMotivo.trim() || undefined,
       }
       if (ncModo === 'UNIDADES') {
@@ -378,6 +384,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     setNcCantidades({})
     setNcPendiente(false)
     setNcFceRechazada(false)
+    setNcFecha(fechaYmdLocal(new Date()))
     setNcModo('UNIDADES')
     fetch(`/api/facturas/${id}/nota-credito`)
       .then(async (r) => {
@@ -447,6 +454,16 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     }
   })()
   // Vista previa del ajuste por importe (formato argentino: 5.000,50)
+  const ncFechaError: string | null = (() => {
+    if (!ncOpen) return null
+    if (!ncFecha) return 'Indicá la fecha de la nota de crédito'
+    try {
+      resolverFechaNc(ncFecha, new Date(), new Date(invoice.issueDate))
+      return null
+    } catch (e) {
+      return (e as Error).message
+    }
+  })()
   const ncImportePreview: null | { error: string } | { neto: number; iva: number; total: number } = (() => {
     if (!ncParcial.trim()) return null
     const pedido = parseNumeroAr(ncParcial)
@@ -1300,6 +1317,26 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               </label>
             )}
             <div className="space-y-2">
+              <Label htmlFor="nc-fecha">Fecha de emisión</Label>
+              <Input
+                id="nc-fecha"
+                type="date"
+                className="w-44"
+                value={ncFecha}
+                min={fechaMinimaNc(new Date(), new Date(invoice.issueDate))}
+                max={fechaYmdLocal(new Date())}
+                onChange={(e) => setNcFecha(e.target.value)}
+              />
+              {ncFechaError ? (
+                <p className="text-xs text-red-700">{ncFechaError}</p>
+              ) : (
+                <p className="text-xs text-gray-500">
+                  Hasta {DIAS_ATRAS_NC} días hacia atrás y no antes de la factura. ARCA la rechaza si ya hay una NC {invoice.invoiceType} emitida
+                  con fecha posterior.
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="nc-motivo">Motivo</Label>
               <Textarea id="nc-motivo" value={ncMotivo} onChange={(e) => setNcMotivo(e.target.value)} placeholder="Ej.: cambio de CUIT / error en importe / devolución" rows={2} />
             </div>
@@ -1313,6 +1350,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               onClick={emitirNC}
               disabled={
                 ncLoading ||
+                !!ncFechaError ||
                 (ncModo === 'UNIDADES' && (!ncPreview || 'error' in ncPreview)) ||
                 (ncModo === 'IMPORTE' && (!ncImportePreview || 'error' in ncImportePreview))
               }

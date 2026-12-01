@@ -8,6 +8,7 @@
  *      o  { modo: 'IMPORTE', netoParcial, motivo? }                      (ajuste)
  *      o  { modo: 'TOTAL', motivo?, fceRechazada? }                      (anula la factura;
  *         fceRechazada = FCE MiPyME rechazada por el comprador: NC con anulación 'S')
+ *   En los tres: fechaEmision? 'YYYY-MM-DD' (default hoy; hasta 5 días atrás, no anterior a la factura).
  *   modo es obligatorio: un comprobante fiscal no se emite deduciendo la intención.
  *   Comprobantes de exportación (E, tipos 19/20/21): 422, no admiten NC A/B
  *   (guard explícito en nota-credito-arca.ts, assertNoEsExportacion).
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: 'Sin permisos para emitir notas de crédito' }, { status: 403 })
   }
   const { id } = await params
-  let body: { modo?: string; motivo?: string; netoParcial?: unknown; unidades?: unknown; pendienteEnCotizacion?: unknown; fceRechazada?: unknown } = {}
+  let body: { modo?: string; motivo?: string; netoParcial?: unknown; unidades?: unknown; pendienteEnCotizacion?: unknown; fceRechazada?: unknown; fechaEmision?: unknown } = {}
   try {
     const parsed = await request.json()
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed
@@ -79,6 +80,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (body.fceRechazada !== undefined && typeof body.fceRechazada !== 'boolean') {
     return NextResponse.json({ error: 'fceRechazada tiene que ser true o false' }, { status: 400 })
   }
+  if (body.fechaEmision !== undefined && typeof body.fechaEmision !== 'string') {
+    return NextResponse.json({ error: 'fechaEmision tiene que ser una fecha AAAA-MM-DD' }, { status: 400 })
+  }
   const netoParcial = body.netoParcial === undefined ? undefined : typeof body.netoParcial === 'number' ? body.netoParcial : NaN
   if (netoParcial !== undefined && !Number.isFinite(netoParcial)) {
     return NextResponse.json({ error: 'El neto del ajuste no es un número válido' }, { status: 400 })
@@ -93,6 +97,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       unidades,
       pendienteEnCotizacion: body.pendienteEnCotizacion === true,
       fceRechazada: body.fceRechazada === true,
+      fechaEmision: body.fechaEmision as string | undefined,
     })
     logAudit({
       userId: session.user.id,
@@ -102,7 +107,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       entity: 'INVOICE',
       entityId: r.invoiceId,
       entityRef: r.numero,
-      description: `Nota de crédito ${r.esTotal ? (body.fceRechazada === true ? 'total (anulación de FCE rechazada)' : 'total') : r.modo === 'UNIDADES' ? 'por unidades (devolución)' : 'parcial'} ${r.numero} (CAE ${r.cae}) por ${r.total} sobre factura ${id}${body.motivo ? ` — ${body.motivo}` : ''}${r.colppyPendiente ? ' [PENDIENTE Colppy]' : r.colppyBorradorFce ? ' [BORRADOR FCE en Colppy]' : ''}${r.advertencias.length ? ` [${r.advertencias.join(' ')}]` : ''}`,
+      description: `Nota de crédito ${r.esTotal ? (body.fceRechazada === true ? 'total (anulación de FCE rechazada)' : 'total') : r.modo === 'UNIDADES' ? 'por unidades (devolución)' : 'parcial'} ${r.numero} (CAE ${r.cae}) por ${r.total}${body.fechaEmision ? ` con fecha ${body.fechaEmision}` : ''} sobre factura ${id}${body.motivo ? ` — ${body.motivo}` : ''}${r.colppyPendiente ? ' [PENDIENTE Colppy]' : r.colppyBorradorFce ? ' [BORRADOR FCE en Colppy]' : ''}${r.advertencias.length ? ` [${r.advertencias.join(' ')}]` : ''}`,
     })
     return NextResponse.json({
       ...r,

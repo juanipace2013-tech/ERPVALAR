@@ -41,6 +41,7 @@ import { esCbteExportacion } from '@/lib/arca/fex-params'
 import { MARCA_NC_SIN_PENDIENTE, sincronizarComisionesDeQuote } from '@/lib/comisiones/liquidacion'
 import { signoCantidad } from '@/lib/facturacion/cantidades'
 import { armarImputacionNc, type ImputacionNc } from '@/lib/facturacion/imputacion-nc'
+import { resolverFechaNc } from '@/lib/facturacion/fecha-nc'
 import {
   acreditadoVacio,
   calcularNcImporte,
@@ -95,6 +96,12 @@ export interface EmitirNotaCreditoOpts {
    * Si la FCE no está rechazada ARCA no la autoriza (error 10154).
    */
   fceRechazada?: boolean
+  /**
+   * Fecha de emisión elegida (YYYY-MM-DD), como en Colppy. Default hoy. Hasta
+   * 5 días hacia atrás y nunca anterior a la factura (ver fecha-nc.ts). Es la
+   * fecha de la NC en ARCA, en Colppy, en el ERP y para el mes de comisiones.
+   */
+  fechaEmision?: string
 }
 
 export interface NotaCreditoResult {
@@ -445,6 +452,14 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
   if (esUsd && !(cotizacion > 0)) throw new NotaCreditoError('La factura en USD no tiene tipo de cambio registrado')
   const cfg = getArcaConfig()
 
+  // Fecha de la NC: hoy, o la que eligió el usuario (p. ej. el mes anterior)
+  let fechaNc: Date
+  try {
+    fechaNc = resolverFechaNc(opts.fechaEmision, new Date(), inv.issueDate)
+  } catch (e) {
+    throw new NotaCreditoError((e as Error).message)
+  }
+
   // 1. Emitir en ARCA
   let em: EmisionResult
   try {
@@ -452,7 +467,7 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
       clase: 'NOTA_CREDITO',
       letra,
       fce: esFce ? { anulacion: fceAnulacion } : undefined,
-      fecha: new Date(),
+      fecha: fechaNc,
       receptor,
       moneda: esUsd ? 'USD' : 'ARS',
       cotizacion: esUsd ? cotizacion : undefined,
@@ -520,8 +535,8 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
     ? {
         ...facturaPayload,
         descripcion: `NC ${motivo ? motivo + ' ' : ''}s/Fact ${inv.invoiceNumber} - CAE ${em.cae}`.slice(0, 100),
-        fechaFactura: fmtColppy(now),
-        fechaVto: fmtColppy(now),
+        fechaFactura: fmtColppy(fechaNc),
+        fechaVto: fmtColppy(fechaNc),
         estado: 'Aprobada',
         claseComprobante: 'NOTA_CREDITO',
         // NC sobre FCE (203/208): NCV MiPyme en Colppy
@@ -613,7 +628,7 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
   const cfCuenta = !!inv.cotizacionFactura && !['ANULADA', 'ERROR_GUARDADO'].includes(inv.cotizacionFactura.estado)
   const cfMesAnterior =
     !!inv.cotizacionFactura &&
-    (inv.cotizacionFactura.fecha.getFullYear() !== now.getFullYear() || inv.cotizacionFactura.fecha.getMonth() !== now.getMonth())
+    (inv.cotizacionFactura.fecha.getFullYear() !== fechaNc.getFullYear() || inv.cotizacionFactura.fecha.getMonth() !== fechaNc.getMonth())
   const filaNegativa = !!inv.quote && cfCuenta && netoFactura > 0 && (modo === 'UNIDADES' || (esTotal && cfMesAnterior))
 
   // 2./3. Persistir NC + efectos sobre la factura/cotización
@@ -665,8 +680,8 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
         discount: 0,
         total,
         balance: 0,
-        issueDate: now,
-        dueDate: now,
+        issueDate: fechaNc,
+        dueDate: fechaNc,
         paymentStatus: 'PAID',
         afipStatus: 'APPROVED',
         cae: em.cae,
@@ -829,7 +844,7 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
           cotizacionId: inv.quote.id,
           invoiceId: nc.id,
           numeroFactura: numeroErp,
-          fecha: now,
+          fecha: fechaNc,
           montoUSD: -r2(Number(cf.montoUSD) * proporcion),
           montoARS: -r2(Number(cf.montoARS) * proporcion),
           tipoCambio: cf.tipoCambio,

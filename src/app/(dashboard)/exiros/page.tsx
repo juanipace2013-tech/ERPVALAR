@@ -86,6 +86,7 @@ interface Licitacion {
   estadoEfectivo: string
   origen: string | null
   declineMsg: string | null
+  createdAt: string
   items: ExirosItem[]
 }
 
@@ -192,7 +193,8 @@ export default function ExirosPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [filtroVeredicto, setFiltroVeredicto] = useState('todos')
-  const [filtroEstado, setFiltroEstado] = useState('activas') // default: oculta IGNORADA y VENCIDA
+  const [vista, setVista] = useState<'vigentes' | 'historial'>('vigentes')
+  const [filtroEstado, setFiltroEstado] = useState('todas')
   const [filtroEmpresa, setFiltroEmpresa] = useState('todas')
   const [filtroPlataforma, setFiltroPlataforma] = useState('todas')
   const [expanded, setExpanded] = useState<string[]>([])
@@ -238,16 +240,35 @@ export default function ExirosPage() {
     fetchLicitaciones()
   }, [fetchLicitaciones])
 
+  // Solapas: "Vigentes" = todavía se puede hacer algo en el portal (el cierre
+  // no pasó y no fue ignorada); "Historial" = todo lo demás. Sin fecha de
+  // cierre (algunas de Ariba) se considera vigente durante 30 días.
+  const { vigentes, historial } = useMemo(() => {
+    const TREINTA_DIAS = 30 * 24 * 3_600_000
+    const vig: Licitacion[] = []
+    const hist: Licitacion[] = []
+    for (const l of licitaciones) {
+      // Antes del primer tick del reloj alcanza con el estado que computó la API.
+      const abierta =
+        now === null
+          ? true
+          : l.cierre
+            ? new Date(l.cierre).getTime() > now
+            : now - new Date(l.createdAt).getTime() < TREINTA_DIAS
+      if (abierta && l.estadoEfectivo !== 'IGNORADA' && l.estadoEfectivo !== 'VENCIDA') vig.push(l)
+      else hist.push(l)
+    }
+    // La API ordena por cierre ascendente: en el historial va lo más reciente arriba.
+    hist.reverse()
+    return { vigentes: vig, historial: hist }
+  }, [licitaciones, now])
+
   // Filtro por estado client-side (sobre estadoEfectivo, que ya computa VENCIDA)
   const display = useMemo(() => {
-    if (filtroEstado === 'activas') {
-      return licitaciones.filter(
-        (l) => l.estadoEfectivo !== 'IGNORADA' && l.estadoEfectivo !== 'VENCIDA'
-      )
-    }
-    if (filtroEstado === 'todas') return licitaciones
-    return licitaciones.filter((l) => l.estadoEfectivo === filtroEstado)
-  }, [licitaciones, filtroEstado])
+    const base = vista === 'vigentes' ? vigentes : historial
+    if (filtroEstado === 'todas') return base
+    return base.filter((l) => l.estadoEfectivo === filtroEstado)
+  }, [vigentes, historial, vista, filtroEstado])
 
   const toggleExpand = (numero: string) => {
     setExpanded((prev) =>
@@ -333,6 +354,36 @@ export default function ExirosPage() {
         </Button>
       </div>
 
+      {/* Solapas */}
+      <div className="flex gap-1 border-b border-blue-200">
+        {(
+          [
+            { id: 'vigentes', label: 'Vigentes', count: vigentes.length },
+            { id: 'historial', label: 'Historial', count: historial.length },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setVista(t.id)}
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+              vista === t.id
+                ? 'border-blue-600 text-blue-700'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            {t.label}
+            <span
+              className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+                vista === t.id ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'
+              }`}
+            >
+              {t.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
       {/* Filtros */}
       <Card className="border-blue-200">
         <CardContent className="pt-4 pb-3">
@@ -371,8 +422,7 @@ export default function ExirosPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="activas">Activas (sin ignoradas/vencidas)</SelectItem>
-                  <SelectItem value="todas">Todas</SelectItem>
+                  <SelectItem value="todas">Todos</SelectItem>
                   {ESTADOS_FILTRO.map((e) => (
                     <SelectItem key={e.value} value={e.value}>{e.label}</SelectItem>
                   ))}
@@ -428,7 +478,11 @@ export default function ExirosPage() {
           ) : display.length === 0 ? (
             <div className="text-center py-16 text-gray-500">
               <Gavel className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-              <p>No hay licitaciones con los filtros aplicados</p>
+              <p>
+                {vista === 'vigentes'
+                  ? 'No hay licitaciones vigentes con los filtros aplicados'
+                  : 'No hay licitaciones en el historial con los filtros aplicados'}
+              </p>
             </div>
           ) : (
             <div className={`overflow-x-auto ${loading ? 'opacity-50 pointer-events-none' : ''}`}>

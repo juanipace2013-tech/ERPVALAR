@@ -241,7 +241,7 @@ export default function ExirosPage() {
   }, [fetchLicitaciones])
 
   // Solapas: "Vigentes" = todavía se puede hacer algo en el portal (el cierre
-  // no pasó y no fue ignorada); "Historial" = todo lo demás. Sin fecha de
+  // no pasó y no fue ignorada ni declinada); "Historial" = todo lo demás. Sin fecha de
   // cierre (algunas de Ariba) se considera vigente durante 30 días.
   const { vigentes, historial } = useMemo(() => {
     const TREINTA_DIAS = 30 * 24 * 3_600_000
@@ -255,7 +255,8 @@ export default function ExirosPage() {
           : l.cierre
             ? new Date(l.cierre).getTime() > now
             : now - new Date(l.createdAt).getTime() < TREINTA_DIAS
-      if (abierta && l.estadoEfectivo !== 'IGNORADA' && l.estadoEfectivo !== 'VENCIDA') vig.push(l)
+      const cerrada = ['IGNORADA', 'VENCIDA', 'DECLINADA'].includes(l.estadoEfectivo)
+      if (abierta && !cerrada) vig.push(l)
       else hist.push(l)
     }
     // La API ordena por cierre ascendente: en el historial va lo más reciente arriba.
@@ -809,6 +810,22 @@ function ExirosRow({
               <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onCancelarDecline}>
                 <Undo2 className="h-3 w-3 mr-1" />
                 Cancelar
+              </Button>
+            ) : lic.estadoEfectivo === 'DECLINE_ERROR' &&
+              lic.plataforma === 'EXIROS' &&
+              now !== null &&
+              lic.cierre !== null &&
+              new Date(lic.cierre).getTime() > now ? (
+              // El agente no reintenta solo un decline fallido: se vuelve a encolar a mano.
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50"
+                onClick={onDeclinar}
+                title="Volver a poner en cola para que el agente la decline en la próxima corrida"
+              >
+                <RefreshCw className="h-3 w-3 mr-1" />
+                Reintentar
               </Button>
             ) : lic.estadoEfectivo === 'COTIZADA' || lic.estadoEfectivo === 'IGNORADA' ? (
               <Button size="sm" variant="ghost" className="h-7 text-xs text-gray-500" onClick={onDeshacer}>

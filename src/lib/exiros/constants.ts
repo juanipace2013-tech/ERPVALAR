@@ -19,7 +19,7 @@ export const EXIROS_VEREDICTOS = ['COTIZAR', 'REVISAR', 'DECLINAR'] as const
 export type ExirosVeredicto = (typeof EXIROS_VEREDICTOS)[number]
 
 // Transiciones permitidas desde la UI (PATCH /api/exiros/licitaciones/[numero]).
-// DECLINADA / DECLINE_ERROR son terminales: las setea solo el agente.
+// DECLINADA es terminal y DECLINE_ERROR solo admite reintentar: las setea el agente.
 // VENCIDA no se persiste: se computa al vuelo comparando `cierre` con now().
 export const UI_TRANSICIONES: Record<string, ExirosEstado[]> = {
   NUEVA: ['EN_PROCESO', 'COTIZADA', 'IGNORADA', 'DECLINAR_PENDIENTE'],
@@ -27,6 +27,7 @@ export const UI_TRANSICIONES: Record<string, ExirosEstado[]> = {
   COTIZADA: ['NUEVA'],
   IGNORADA: ['NUEVA'],
   DECLINAR_PENDIENTE: ['NUEVA'], // "Cancelar" antes de que el agente lo tome
+  DECLINE_ERROR: ['DECLINAR_PENDIENTE'], // "Reintentar" un decline que falló
 }
 
 // Plataformas de origen de las licitaciones. El agente externo detecta y

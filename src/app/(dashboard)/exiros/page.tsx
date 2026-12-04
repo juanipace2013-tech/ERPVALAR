@@ -103,6 +103,20 @@ const ESTADOS_FILTRO = [
   { value: 'VENCIDA', label: 'Vencida' },
 ]
 
+// El portal entrega los textos con entidades HTML (a veces doblemente
+// escapadas: &amp;quot;) y espacios de más. Se limpian solo para mostrarlos.
+function limpiarTexto(s: string): string {
+  return s
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/[ 	]+/g, ' ')
+    .replace(/ ;/g, ';')
+    .trim()
+}
+
 // Filtros rápidos de la solapa Vigentes. `now` es el reloj de la página.
 type FiltroRapido =
   | 'todas'
@@ -949,8 +963,10 @@ function ExirosRow({
 
       {isExpanded && (
         <TableRow className="bg-gray-50/70 hover:bg-gray-50/70">
-          <TableCell colSpan={11} className="py-4">
-            <div className="space-y-3 px-2">
+          <TableCell colSpan={11} className="py-4 whitespace-normal">
+            {/* Ancho acotado y pegado a la izquierda: se lee completo aunque la
+                grilla tenga scroll horizontal. */}
+            <div className="sticky left-0 w-full max-w-5xl space-y-3 px-2">
               {(lic.estadoEfectivo === 'DECLINADA' || lic.estadoEfectivo === 'DECLINE_ERROR') &&
                 lic.declineMsg && (
                   <div
@@ -965,8 +981,9 @@ function ExirosRow({
                 )}
 
               {lic.razon && (
-                <div className="text-sm bg-blue-50/60 border border-blue-100 rounded-md p-3 text-gray-700">
-                  <span className="font-medium text-blue-900">Análisis de la IA:</span> {lic.razon}
+                <div className="text-sm leading-relaxed bg-blue-50/60 border border-blue-100 rounded-md p-3 text-gray-700">
+                  <div className="font-medium text-blue-900 mb-1">Análisis de la IA</div>
+                  {lic.razon}
                 </div>
               )}
 
@@ -984,27 +1001,29 @@ function ExirosRow({
                   <TableBody>
                     {lic.items.map((it) => (
                       <TableRow key={it.id}>
-                        <TableCell className="text-gray-500">{it.nro}</TableCell>
-                        <TableCell className="max-w-[340px]">
-                          <span title={it.descLarga || undefined}>{it.descCorta}</span>
+                        <TableCell className="text-gray-500 align-top">{it.nro}</TableCell>
+                        <TableCell className="whitespace-normal align-top min-w-[280px]">
+                          <span className="font-medium text-gray-800">
+                            {it.descCorta ? limpiarTexto(it.descCorta) : '—'}
+                          </span>
                           {it.descLarga && (
                             <details className="mt-1">
                               <summary className="text-xs text-gray-400 cursor-pointer select-none">
                                 Ver descripción completa
                               </summary>
-                              <p className="text-xs text-gray-500 whitespace-pre-wrap mt-1">
-                                {it.descLarga}
+                              <p className="text-xs leading-relaxed text-gray-600 break-words mt-1">
+                                {limpiarTexto(it.descLarga)}
                               </p>
                             </details>
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap">
+                        <TableCell className="whitespace-nowrap align-top">
                           {it.cantidad !== null ? `${it.cantidad} ${it.unidad || ''}`.trim() : '—'}
                         </TableCell>
-                        <TableCell className="max-w-[260px] text-sm text-gray-600">
+                        <TableCell className="whitespace-normal align-top min-w-[180px] text-sm text-gray-600">
                           {it.quePide || '—'}
                         </TableCell>
-                        <TableCell className="max-w-[200px] text-sm">
+                        <TableCell className="whitespace-normal align-top min-w-[140px] text-sm">
                           {it.match ? (
                             <span
                               className={

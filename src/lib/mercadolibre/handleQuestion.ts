@@ -20,7 +20,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
-import { MlQuestionStatus, type MlQuestion as MlQuestionRow } from '@prisma/client'
+import { MlLinkStatus, MlQuestionStatus, type MlQuestion as MlQuestionRow } from '@prisma/client'
 import {
   getQuestion,
   getItem,
@@ -28,13 +28,14 @@ import {
   getItemAnsweredQuestions,
   getMyUnansweredQuestions,
   getItemsLite,
+  searchMyItemIds,
   postAnswer,
   MlApiError,
   type MlItem,
   type MlItemLite,
   type MlQuestion,
 } from './client'
-import { pickActiveListing } from './answerLinks'
+import { matchListingToSku, pickActiveListing } from './answerLinks'
 import {
   generateAnswer,
   ML_ANSWER_MAX_CHARS,
@@ -108,6 +109,8 @@ async function findErpProduct(mlItemId: string, sku: string | null) {
 async function findFamilyVariants(sku: string, productId: string): Promise<FamilyVariantContext[]> {
   const family = sku.split(' ')[0]
   if (!family || family === sku.trim()) return []
+  // Sin filtrar por el mlStatus guardado: puede estar viejo (una publicación
+  // que estaba en revisión al importar queda como "closed"); manda ML en vivo.
   const rows = await prisma.product.findMany({
     where: { sku: { startsWith: family + ' ' }, id: { not: productId } },
     select: {
@@ -115,20 +118,66 @@ async function findFamilyVariants(sku: string, productId: string): Promise<Famil
       name: true,
       stockQuantity: true,
       unit: true,
-      mlItemLinks: {
-        where: { OR: [{ mlStatus: null }, { mlStatus: { not: 'closed' } }] },
-        select: { mlItemId: true },
-        orderBy: { mlItemId: 'asc' },
-      },
+      mlItemLinks: { select: { mlItemId: true }, orderBy: { mlItemId: 'asc' } },
     },
     orderBy: { sku: 'asc' },
     take: 40,
   })
-  const candidateIds = [...new Set(rows.flatMap((r) => r.mlItemLinks.map((l) => l.mlItemId)))]
+  if (!rows.length) return []
+
+  const idsBySku = new Map<string, string[]>(
+    rows.map((r) => [r.sku.toUpperCase(), r.mlItemLinks.map((l) => l.mlItemId)])
+  )
+  const familySkus = new Set(idsBySku.keys())
   const live = new Map<string, MlItemLite>()
-  if (candidateIds.length) {
+
+  // Publicaciones de la familia que el ERP no tiene vinculadas a un producto:
+  //  a) filas de Publicaciones ML sin vincular con el código en el título;
+  //  b) publicaciones activas que todavía no se importaron (la importación es
+  //     manual, así que una publicación nueva no figura hasta que alguien la
+  //     corre). Se asignan a la medida por SKU de la publicación o por el
+  //     código del título, igual que el matcheo de la importación.
+  try {
+    const loose = await prisma.mlItemLink.findMany({
+      where: {
+        productId: null,
+        status: MlLinkStatus.UNMATCHED,
+        title: { contains: family, mode: 'insensitive' },
+      },
+      select: { mlItemId: true, title: true, mlSku: true },
+      take: 100,
+    })
+    for (const l of loose) {
+      const hit = matchListingToSku(l.title, l.mlSku, familySkus)
+      if (hit) idsBySku.get(hit)!.push(l.mlItemId)
+    }
+
+    const activeIds = await getActiveItemIdsCached()
+    const known = new Set(
+      (
+        await prisma.mlItemLink.findMany({
+          where: { mlItemId: { in: activeIds } },
+          select: { mlItemId: true },
+        })
+      ).map((k) => k.mlItemId)
+    )
+    const unknown = activeIds.filter((id) => !known.has(id)).slice(0, 100)
+    if (unknown.length) {
+      for (const it of await getItemsLite(unknown)) {
+        const hit = matchListingToSku(it.title, it.seller_custom_field ?? null, familySkus)
+        if (!hit) continue
+        idsBySku.get(hit)!.push(it.id)
+        live.set(it.id, it)
+      }
+    }
+  } catch (err) {
+    logger.warn('[ML Preguntas] No se pudieron buscar publicaciones sin vincular de la familia', err)
+  }
+
+  const toConfirm = [...new Set([...idsBySku.values()].flat())].filter((id) => !live.has(id))
+  if (toConfirm.length) {
     try {
-      for (const it of await getItemsLite(candidateIds)) live.set(it.id, it)
+      for (const it of await getItemsLite(toConfirm)) live.set(it.id, it)
     } catch (err) {
       logger.warn('[ML Preguntas] No se pudo confirmar publicaciones de la familia en ML', err)
     }
@@ -139,11 +188,20 @@ async function findFamilyVariants(sku: string, productId: string): Promise<Famil
     name: r.name,
     stockQuantity: r.stockQuantity,
     unit: r.unit,
-    listing: pickActiveListing(
-      r.mlItemLinks.map((l) => l.mlItemId),
-      live
-    ),
+    listing: pickActiveListing(idsBySku.get(r.sku.toUpperCase()) ?? [], live),
   }))
+}
+
+// IDs de publicaciones activas de la cuenta, cacheados unos minutos: listar
+// las ~600 publicaciones son varias llamadas a ML y no hace falta por pregunta.
+const ACTIVE_IDS_TTL_MS = 10 * 60 * 1000
+let activeIdsCache: { at: number; ids: string[] } | null = null
+
+async function getActiveItemIdsCached(): Promise<string[]> {
+  if (activeIdsCache && Date.now() - activeIdsCache.at < ACTIVE_IDS_TTL_MS) return activeIdsCache.ids
+  const ids = await searchMyItemIds('active')
+  activeIdsCache = { at: Date.now(), ids }
+  return ids
 }
 
 /**

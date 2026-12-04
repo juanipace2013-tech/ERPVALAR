@@ -8,6 +8,7 @@ import {
   applyListingLinks,
   isMlPermalink,
   linkPlaceholder,
+  matchListingToSku,
   pickActiveListing,
   type ActiveListing,
 } from '@/lib/mercadolibre/answerLinks'
@@ -22,6 +23,25 @@ const L2221_06: ActiveListing = {
 }
 
 const live = (...items: MlItemLite[]) => new Map(items.map((i) => [i.id, i]))
+
+describe('matchListingToSku', () => {
+  const family = new Set(['2413 03', '2413 05', '2413 06'])
+
+  it('asigna la publicación a la medida por el código del título', () => {
+    expect(matchListingToSku('Válvula Retención Disco Pn63 3/4 Genebre 2413 05', null, family)).toBe('2413 05')
+    expect(matchListingToSku('Valvula Retencion 2413-06 Genebre', null, family)).toBe('2413 06')
+  })
+
+  it('prefiere el SKU cargado en la publicación', () => {
+    expect(matchListingToSku('Válvula retención disco 3/4', ' 2413 05 ', family)).toBe('2413 05')
+  })
+
+  it('no asigna si el título no nombra la familia o nombra más de una medida', () => {
+    expect(matchListingToSku('Válvula Retención Disco Pn63 1/2 Genebre 2413 04', null, family)).toBeNull()
+    expect(matchListingToSku('Kit retención 2413 05 + 2413 06', null, family)).toBeNull()
+    expect(matchListingToSku('Válvula esférica 2014 05', '2014 05', family)).toBeNull()
+  })
+})
 
 describe('pickActiveListing', () => {
   it('devuelve la publicación activa con el título y permalink que informa ML', () => {

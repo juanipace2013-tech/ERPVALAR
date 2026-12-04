@@ -39,6 +39,35 @@ export function isMlPermalink(url: string | null | undefined): url is string {
   return !!url && ML_PERMALINK_RE.test(url)
 }
 
+// Código Genebre en un título ("2413 05", "2413-05", "2034c 04"); mismo
+// criterio que el matcheo de la importación de publicaciones (listings.ts).
+const TITLE_CODE_RE = /\b(\d{4,5}[a-z]{0,2})[\s\-.]?(\d{2,3})\b/gi
+
+/**
+ * A qué SKU de la familia corresponde una publicación que el ERP no tiene
+ * vinculada: por el SKU cargado en la publicación o, si no, por el código del
+ * título. Devuelve null si no hay coincidencia o si el título nombra más de
+ * una medida de la familia (ambiguo: mejor sin link que con el link errado).
+ * `familySkus` va en mayúsculas.
+ */
+export function matchListingToSku(
+  title: string,
+  sellerSku: string | null,
+  familySkus: Set<string>
+): string | null {
+  const own = sellerSku?.trim().toUpperCase()
+  if (own && familySkus.has(own)) return own
+  const hits = new Set<string>()
+  for (const m of title.matchAll(TITLE_CODE_RE)) {
+    const fam = m[1].toUpperCase()
+    const v = m[2]
+    for (const code of [`${fam} ${v}`, v.length === 3 && v.startsWith('0') ? `${fam} ${v.slice(1)}` : null]) {
+      if (code && familySkus.has(code)) hits.add(code)
+    }
+  }
+  return hits.size === 1 ? [...hits][0] : null
+}
+
 /**
  * De las publicaciones vinculadas a un producto (ids guardados en el ERP),
  * elige una que la API de ML confirme activa y con permalink. Prefiere la que

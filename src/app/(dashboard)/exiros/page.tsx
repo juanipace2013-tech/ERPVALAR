@@ -103,6 +103,76 @@ const ESTADOS_FILTRO = [
   { value: 'VENCIDA', label: 'Vencida' },
 ]
 
+// Filtros rápidos de la solapa Vigentes. `now` es el reloj de la página.
+type FiltroRapido =
+  | 'todas'
+  | 'porVencer'
+  | 'recientes'
+  | 'sinGestionar'
+  | 'aCotizar'
+  | 'aRevisar'
+  | 'cotizadas'
+  | 'declines'
+
+const HORA = 3_600_000
+const sinGestionar = (l: Licitacion) =>
+  l.estadoEfectivo === 'NUEVA' || l.estadoEfectivo === 'EN_PROCESO'
+
+const FILTROS_RAPIDOS: {
+  id: FiltroRapido
+  label: string
+  title: string
+  test: (l: Licitacion, now: number | null) => boolean
+}[] = [
+  { id: 'todas', label: 'Todas', title: 'Todas las vigentes', test: () => true },
+  {
+    id: 'porVencer',
+    label: 'Por vencer',
+    title: 'Sin gestionar y con cierre en las próximas 48 horas',
+    test: (l, now) =>
+      sinGestionar(l) &&
+      now !== null &&
+      l.cierre !== null &&
+      new Date(l.cierre).getTime() - now < 48 * HORA,
+  },
+  {
+    id: 'recientes',
+    label: 'Recién llegadas',
+    title: 'Entraron al ERP en las últimas 24 horas',
+    test: (l, now) => now !== null && now - new Date(l.createdAt).getTime() < 24 * HORA,
+  },
+  {
+    id: 'sinGestionar',
+    label: 'Sin gestionar',
+    title: 'Nuevas o en proceso: todavía no se cotizaron ni se declinaron',
+    test: (l) => sinGestionar(l),
+  },
+  {
+    id: 'aCotizar',
+    label: 'Para cotizar',
+    title: 'Sin gestionar y con veredicto COTIZAR',
+    test: (l) => sinGestionar(l) && l.veredicto === 'COTIZAR',
+  },
+  {
+    id: 'aRevisar',
+    label: 'Para revisar',
+    title: 'Sin gestionar y con veredicto REVISAR',
+    test: (l) => sinGestionar(l) && l.veredicto === 'REVISAR',
+  },
+  {
+    id: 'cotizadas',
+    label: 'Cotizadas',
+    title: 'Ya ofertadas, a la espera del cierre',
+    test: (l) => l.estadoEfectivo === 'COTIZADA',
+  },
+  {
+    id: 'declines',
+    label: 'Declines en curso',
+    title: 'En cola para declinar o con error al declinar',
+    test: (l) => l.estadoEfectivo === 'DECLINAR_PENDIENTE' || l.estadoEfectivo === 'DECLINE_ERROR',
+  },
+]
+
 // ─── Badges ──────────────────────────────────────────────────────────────────
 
 function VeredictoBadge({ veredicto }: { veredicto: string }) {
@@ -195,6 +265,7 @@ export default function ExirosPage() {
   const [filtroVeredicto, setFiltroVeredicto] = useState('todos')
   const [vista, setVista] = useState<'vigentes' | 'historial'>('vigentes')
   const [filtroEstado, setFiltroEstado] = useState('todas')
+  const [filtroRapido, setFiltroRapido] = useState<FiltroRapido>('todas')
   const [filtroEmpresa, setFiltroEmpresa] = useState('todas')
   const [filtroPlataforma, setFiltroPlataforma] = useState('todas')
   const [expanded, setExpanded] = useState<string[]>([])
@@ -266,10 +337,14 @@ export default function ExirosPage() {
 
   // Filtro por estado client-side (sobre estadoEfectivo, que ya computa VENCIDA)
   const display = useMemo(() => {
-    const base = vista === 'vigentes' ? vigentes : historial
+    let base = vista === 'vigentes' ? vigentes : historial
+    if (vista === 'vigentes' && filtroRapido !== 'todas') {
+      const f = FILTROS_RAPIDOS.find((x) => x.id === filtroRapido)
+      if (f) base = base.filter((l) => f.test(l, now))
+    }
     if (filtroEstado === 'todas') return base
     return base.filter((l) => l.estadoEfectivo === filtroEstado)
-  }, [vigentes, historial, vista, filtroEstado])
+  }, [vigentes, historial, vista, filtroEstado, filtroRapido, now])
 
   const toggleExpand = (numero: string) => {
     setExpanded((prev) =>
@@ -384,6 +459,41 @@ export default function ExirosPage() {
           </button>
         ))}
       </div>
+
+      {/* Filtros rápidos (solo en Vigentes) */}
+      {vista === 'vigentes' && (
+        <div className="flex flex-wrap gap-2">
+          {FILTROS_RAPIDOS.map((f) => {
+            const count = vigentes.filter((l) => f.test(l, now)).length
+            const activo = filtroRapido === f.id
+            const urgente = f.id === 'porVencer' && count > 0
+            return (
+              <button
+                key={f.id}
+                type="button"
+                title={f.title}
+                onClick={() => setFiltroRapido(f.id)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm transition-colors ${
+                  activo
+                    ? 'border-blue-600 bg-blue-600 text-white'
+                    : urgente
+                      ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
+                      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                {f.label}
+                <span
+                  className={`rounded-full px-1.5 text-xs ${
+                    activo ? 'bg-white/20' : urgente ? 'bg-red-100' : 'bg-gray-100 text-gray-500'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {/* Filtros */}
       <Card className="border-blue-200">

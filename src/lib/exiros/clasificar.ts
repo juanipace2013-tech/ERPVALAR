@@ -73,6 +73,8 @@ export interface ClasificarLicitacionInput {
     unidad?: string | null
   }>
   requisitos?: string[]
+  /** Aclaración libre para el clasificador (ej: de dónde salen los ítems). */
+  contexto?: string
 }
 
 export interface ClasificarLicitacionResult {
@@ -90,6 +92,7 @@ export async function clasificarLicitacion(
   const partes: string[] = []
   if (input.empresa) partes.push(`Comprador: ${input.empresa}`)
   partes.push(`Título de la licitación: ${input.titulo}`)
+  if (input.contexto) partes.push(`Contexto: ${input.contexto}`)
   partes.push('')
   partes.push(`Ítems (${input.items.length}):`)
   for (const it of input.items) {

@@ -37,7 +37,9 @@ export const UI_TRANSICIONES: Record<string, ExirosEstado[]> = {
 // EXAR, Central Puerto, YPF LUZ, CocaCola Andina, Telecom) — la columna
 // Empresa los distingue. Para filtrar/mostrar, ambas valen como "Ariba"
 // (matchear con startsWith('ARIBA')).
-export const EXIROS_PLATAFORMAS = ['EXIROS', 'ARIBA', 'ARIBA_PAMPA'] as const
+// COMPRAR = COMPR.AR (compras del Estado nacional): la carga el cron
+// /api/cron/comprar-sync del propio ERP leyendo el buscador público, sin agente.
+export const EXIROS_PLATAFORMAS = ['EXIROS', 'ARIBA', 'ARIBA_PAMPA', 'COMPRAR'] as const
 
 export type ExirosPlataforma = (typeof EXIROS_PLATAFORMAS)[number]
 
@@ -45,12 +47,14 @@ export const PLATAFORMA_LABELS: Record<string, string> = {
   EXIROS: 'Exiros',
   ARIBA: 'Ariba',
   ARIBA_PAMPA: 'Ariba',
+  COMPRAR: 'COMPR.AR',
 }
 
 // Opciones del filtro de plataforma en la UI (ARIBA agrupa ARIBA_PAMPA)
 export const PLATAFORMA_FILTRO_OPCIONES = [
   { value: 'EXIROS', label: 'Exiros' },
   { value: 'ARIBA', label: 'Ariba' },
+  { value: 'COMPRAR', label: 'COMPR.AR' },
 ] as const
 
 // Home del portal de proveedores de Exiros. El deep-link al evento requiere

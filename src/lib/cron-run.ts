@@ -25,6 +25,7 @@ export type CronJob =
   | 'ingest-stock-winters'
   | 'actualizar-tc-bna'
   | 'monitor-riesgo-clientes'
+  | 'comprar-sync'
 
 /** Una corrida RUNNING más vieja que esto se considera colgada y se libera. */
 const STALE_MS = 30 * 60 * 1000

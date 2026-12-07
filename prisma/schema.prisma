@@ -3600,7 +3600,7 @@ model MlShippingAlert {
 model ExirosLicitacion {
   id           String    @id @default(cuid())
   numero       String    @unique // número público, ej "5344579" (Exiros) o "PR443348" (Ariba)
-  plataforma   String    @default("EXIROS") // EXIROS | ARIBA_PAMPA (extensible)
+  plataforma   String    @default("EXIROS") // EXIROS | ARIBA | ARIBA_PAMPA | COMPRAR (extensible)
   idInterno    Int? // id interno del Bidding Point de Exiros (para el deep-link)
   linkPortal   String? // URL directa al evento (Ariba la trae en el mail; Exiros usa idInterno)
   titulo       String
@@ -3645,6 +3645,21 @@ model ExirosItem {
 
   @@index([licitacionId])
   @@map("exiros_items")
+}
+
+/// Procesos de COMPR.AR ya revisados por el cron comprar-sync (tengan o no
+/// renglones de nuestro rubro), para no volver a bajar el pliego cada día.
+/// Los que sí tienen renglones de rubro además se cargan en exiros_licitaciones.
+model ComprarProcesoVisto {
+  numero     String    @id // "40/21-0174-LPU26"
+  titulo     String
+  organismo  String?
+  apertura   DateTime?
+  renglones  Int // total de renglones del pliego
+  relevantes Int // renglones que pasaron el filtro de rubro
+  createdAt  DateTime  @default(now())
+
+  @@map("comprar_procesos_vistos")
 }
 
 // ========================================

@@ -434,7 +434,7 @@ export default function ExirosPage() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-blue-900">Licitaciones</h1>
             <p className="text-gray-500 text-sm">
-              Exiros y Ariba (Pampa), clasificadas con IA
+              Exiros, Ariba y COMPR.AR, clasificadas con IA
             </p>
           </div>
         </div>

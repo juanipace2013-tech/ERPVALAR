@@ -28,7 +28,6 @@ import {
   ArrowDownToLine,
   Building2,
   Sparkles,
-  Inbox,
   Gavel,
   Percent,
   Wrench,
@@ -68,12 +67,6 @@ const navItems: NavItem[] = [
     href: '/clientes',
     icon: Users,
     roles: ['ADMIN', 'GERENTE', 'VENDEDOR', 'CONTADOR'],
-  },
-  {
-    title: 'Bandeja',
-    href: '/bandeja',
-    icon: Inbox,
-    roles: ['ADMIN', 'GERENTE', 'VENDEDOR'],
   },
   {
     title: 'Mercado Libre',

@@ -638,24 +638,24 @@ export default function LiquidacionPage() {
                   />
                   <Input
                     placeholder="N° NC"
-                    className="w-36"
+                    className="w-36 shrink-0"
                     value={ncNumero}
                     onChange={(e) => setNcNumero(e.target.value)}
                   />
                   <Input
                     type="date"
                     title="Fecha de la NC"
-                    className="w-40"
+                    className="w-40 shrink-0"
                     value={ncFecha}
                     onChange={(e) => setNcFecha(e.target.value)}
                   />
                   <Input
                     placeholder="Monto USD"
-                    className="w-28"
+                    className="w-32 shrink-0"
                     value={ncMonto}
                     onChange={(e) => setNcMonto(e.target.value)}
                   />
-                  <Button variant="outline" onClick={agregarNC} disabled={accionando}>
+                  <Button variant="outline" className="shrink-0" onClick={agregarNC} disabled={accionando}>
                     <Plus className="h-4 w-4 mr-2" /> Agregar NC
                   </Button>
                 </div>
@@ -675,24 +675,24 @@ export default function LiquidacionPage() {
                   />
                   <Input
                     placeholder="Referencia"
-                    className="w-36"
+                    className="w-36 shrink-0"
                     value={vsfRef}
                     onChange={(e) => setVsfRef(e.target.value)}
                   />
                   <Input
                     type="date"
                     title="Fecha de la venta"
-                    className="w-40"
+                    className="w-40 shrink-0"
                     value={vsfFecha}
                     onChange={(e) => setVsfFecha(e.target.value)}
                   />
                   <Input
                     placeholder="Monto USD"
-                    className="w-28"
+                    className="w-32 shrink-0"
                     value={vsfMonto}
                     onChange={(e) => setVsfMonto(e.target.value)}
                   />
-                  <Button variant="outline" onClick={agregarVentaSF} disabled={accionando}>
+                  <Button variant="outline" className="shrink-0" onClick={agregarVentaSF} disabled={accionando}>
                     <Plus className="h-4 w-4 mr-2" /> Agregar venta S/F
                   </Button>
                 </div>

@@ -137,7 +137,7 @@ const SERIE_2109: Record<string, FilaConjuntos> = {
   '28': { DOBLE_EFECTO: kit('5800 176', '5012 36 46') },
 }
 
-// ── Mariposas 2104 ──────────────────────────────────────────────────────────
+// ── Mariposas 2104 / 2101 ──────────────────────────────────────────────────────────
 const NOTA_MONTAJE_2104_13_14 =
   'Según tabla GENEBRE requiere además kit de montaje 5008-32 + eje extensión 5505 10 22 (no cargados en catálogo — cotizar aparte).'
 const NOTA_MONTAJE_2104_16 =
@@ -174,7 +174,8 @@ const SERIES: Array<{ tabla: Record<string, FilaConjuntos>; prefijos: string[] }
   { tabla: SERIE_3023, prefijos: ['3023'] },
   { tabla: SERIE_3272E, prefijos: ['3272E', '3282E'] },
   { tabla: SERIE_2109, prefijos: ['2109', '2109B', '2108A'] },
-  { tabla: SERIE_2104, prefijos: ['2104'] },
+  // 2101 (wafer GGG-40 / disco 316 / PTFE): no figura en el PDF, usa la misma fila que la 2104 (Santiago 11/12/2026)
+  { tabla: SERIE_2104, prefijos: ['2104', '2101'] },
 ]
 
 const CONJUNTOS_POR_SKU = new Map<string, FilaConjuntos>()

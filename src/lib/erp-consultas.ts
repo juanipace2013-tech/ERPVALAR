@@ -1,8 +1,9 @@
 /**
  * Consultas de SOLO LECTURA al ERP para armar presupuestos.
  *
- * Las usa el servidor MCP (src/lib/mcp/server.ts). Es la misma lógica que
- * .claude/skills/presupuesto-valarg/scripts/consultar-erp.ts; nada de acá escribe.
+ * Las usan el servidor MCP (src/lib/mcp/server.ts) y el script del skill de
+ * presupuestos (.claude/skills/presupuesto-valarg/scripts/consultar-erp.ts, que
+ * corre en producción contra el código deployado). Nada de acá escribe.
  */
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
@@ -80,8 +81,8 @@ async function crearFormato(compacto = false) {
 }
 
 /** Código exacto (tolera espacios y mayúsculas). null = no existe en el ERP. */
-export async function productosPorCodigo(skus: string[]) {
-  const { fmt } = await crearFormato()
+export async function productosPorCodigo(skus: string[], opts: { compacto?: boolean } = {}) {
+  const { fmt } = await crearFormato(opts.compacto)
   const res: Record<string, unknown> = {}
   for (const pedido of skus) {
     const ids = await prisma.$queryRaw<{ id: string }[]>`
@@ -200,8 +201,8 @@ export async function buscarClientes(q: string) {
 }
 
 /** Válvula GENEBRE → actuadores y dados de la tabla oficial de conjuntos armados. */
-export async function conjuntosGenebre(sku: string) {
-  const { fmt } = await crearFormato()
+export async function conjuntosGenebre(sku: string, opts: { compacto?: boolean } = {}) {
+  const { fmt } = await crearFormato(opts.compacto)
   const opciones = getConjuntosGenebre(sku)
   if (!opciones.length) return null // la tabla GENEBRE no tiene conjunto para ese código
   const codigos = [...new Set(opciones.flatMap((o) => [o.actuadorSku, ...(o.dadoSkus ?? [])]).filter(Boolean))]

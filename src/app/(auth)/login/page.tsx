@@ -28,6 +28,18 @@ export default function LoginPage() {
     resolver: zodResolver(loginSchema),
   })
 
+  // Tras el login se vuelve a donde mandó el proxy (hoy solo /oauth/authorize).
+  // Solo rutas internas: nunca una URL de otro sitio.
+  const entrar = () => {
+    const destino = new URLSearchParams(window.location.search).get('callbackUrl')
+    if (destino && destino.startsWith('/oauth/authorize?')) {
+      window.location.assign(destino)
+      return
+    }
+    router.push('/')
+    router.refresh()
+  }
+
   const onSubmit = async (data: LoginInput) => {
     setIsLoading(true)
 
@@ -44,8 +56,7 @@ export default function LoginPage() {
         toast.error(result.error)
       } else {
         toast.success('Inicio de sesión exitoso')
-        router.push('/')
-        router.refresh()
+        entrar()
       }
     } catch (error) {
       toast.error('Ocurrió un error al iniciar sesión')
@@ -68,8 +79,7 @@ export default function LoginPage() {
         toast.error(result.error)
       } else {
         toast.success('Inicio de sesión exitoso')
-        router.push('/')
-        router.refresh()
+        entrar()
       }
     } catch (error) {
       toast.error('Ocurrió un error al verificar el código')

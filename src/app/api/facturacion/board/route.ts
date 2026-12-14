@@ -50,6 +50,11 @@ function isItemReady(
   return false
 }
 
+/** Código comparable: sin espacios de más y en mayúsculas. */
+function normalizarSku(sku: string): string {
+  return sku.trim().replace(/\s+/g, ' ').toUpperCase()
+}
+
 // Throttle del log [CONSISTENCY]: no loguear más de 1 vez por cotización por
 // minuto. Mapa en module scope; se reinicia al reiniciar PM2 (aceptable).
 const consistencyLogThrottle = new Map<string, number>()
@@ -251,6 +256,30 @@ export async function GET(request: NextRequest) {
       for (const e of editors) editorMap.set(e.id, e.name)
     }
 
+    // Ítems manuales (sin producto vinculado) cuyo código coincide con un
+    // artículo del ERP: pasa cuando se cotiza algo que todavía no estaba
+    // cargado y el artículo se da de alta después, al entrar la mercadería.
+    // Sin esto el tablero se guiaba por el plazo ("90 días") y nunca veía el
+    // stock que sí muestra Inventario (caso VAL-2026-2084, 2252N 06 06 04/05).
+    const manualSkus = new Set<string>()
+    for (const q of quotes) {
+      for (const it of q.items) {
+        if (it.product == null && it.manualSku?.trim()) {
+          const s = it.manualSku.trim()
+          manualSkus.add(s)
+          manualSkus.add(s.toUpperCase())
+        }
+      }
+    }
+    const manualSkuStock = new Map<string, number | null>()
+    if (manualSkus.size > 0) {
+      const found = await prisma.product.findMany({
+        where: { sku: { in: Array.from(manualSkus) } },
+        select: { sku: true, stockQuantity: true },
+      })
+      for (const p of found) manualSkuStock.set(normalizarSku(p.sku), p.stockQuantity)
+    }
+
     const boardCards: BoardCardType[] = []
 
     for (const quote of quotes) {
@@ -272,8 +301,13 @@ export async function GET(request: NextRequest) {
           (ii) => ii.invoice.status === 'DRAFT' && ii.invoice.notes?.includes('Colppy')
         )
 
-        const stockQty = item.product?.stockQuantity ?? null
-        const hasProduct = item.product != null
+        // Producto vinculado, o artículo del ERP con el mismo código si el ítem es manual.
+        const manualKey = item.product == null && item.manualSku ? normalizarSku(item.manualSku) : null
+        const manualMatch = manualKey != null && manualSkuStock.has(manualKey)
+        const stockQty = item.product
+          ? item.product.stockQuantity ?? null
+          : manualMatch ? manualSkuStock.get(manualKey!) ?? null : null
+        const hasProduct = item.product != null || manualMatch
         const safeRemaining = Math.max(remainingQuantity, 0)
         const mainReady = isItemReady(stockQty, safeRemaining, item.deliveryTime, hasProduct)
 

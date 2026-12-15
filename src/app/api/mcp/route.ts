@@ -30,9 +30,9 @@ export async function POST(req: Request) {
   } catch {
     return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON inválido' } }, 400)
   }
-  const res = await handleMcp(body, { usuario: usuario.email, log: (l) => logger.info(l) })
-  if (res === null) return new Response(null, { status: 202 })
-  return json(res)
+  const res = await handleMcp(body, { usuario: usuario.email, log: (l) => logger.info(l), headers: req.headers })
+  if (res.body === null) return new Response(null, { status: res.status })
+  return json(res.body, res.status)
 }
 
 // Sin estado: no hay stream SSE que abrir ni sesión que cerrar.

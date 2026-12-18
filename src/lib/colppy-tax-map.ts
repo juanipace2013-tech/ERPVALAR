@@ -42,6 +42,9 @@ export const COLPPY_TAX_CONDITION_DISPLAY: Record<string, string> = {
 export const DEFAULT_TAX_CONDITION = 'CONSUMIDOR_FINAL'
 export const DEFAULT_TAX_CONDITION_DISPLAY = 'Consumidor Final'
 
+// Avisos ya emitidos en este proceso (ver mapColppyTaxCondition).
+const yaAvisados = new Set<string>()
+
 export interface MappedTaxCondition {
   /** Enum TaxCondition del schema Prisma. Siempre definido (usa fallback si el ID es desconocido). */
   taxCondition: string
@@ -72,11 +75,18 @@ export function mapColppyTaxCondition(
   const display = COLPPY_TAX_CONDITION_DISPLAY[id]
 
   if (!taxCondition) {
-    logger.warn(
-      `[Colppy] idCondicionIva desconocido: "${id}"` +
-        (context ? ` — ${context}` : '') +
-        ` — fallback a ${DEFAULT_TAX_CONDITION}`
-    )
+    // Los listados se releen todo el tiempo (cada sync y cada apertura del
+    // listado de clientes): avisar una sola vez por cliente y por proceso,
+    // si no el log de errores se llena con las mismas líneas.
+    const clave = `${id}|${context ?? ''}`
+    if (!yaAvisados.has(clave)) {
+      yaAvisados.add(clave)
+      logger.warn(
+        `[Colppy] idCondicionIva ${id === '' ? 'vacío' : `desconocido: "${id}"`}` +
+          (context ? ` — ${context}` : '') +
+          ` — fallback a ${DEFAULT_TAX_CONDITION}`
+      )
+    }
     return {
       taxCondition: DEFAULT_TAX_CONDITION,
       display: DEFAULT_TAX_CONDITION_DISPLAY,

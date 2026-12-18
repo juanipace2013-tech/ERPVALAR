@@ -106,7 +106,7 @@ async function syncColppyClients() {
 
         const name = (c.NombreFantasia || c.RazonSocial || '').trim()
         const businessName = (c.RazonSocial || '').trim()
-        const { taxCondition } = mapColppyTaxCondition(
+        const { taxCondition, isUnknown: sinCondicionIva } = mapColppyTaxCondition(
           c.idCondicionIva,
           `CUIT ${c.CUIT}, cliente ${c.NombreFantasia || c.RazonSocial}`
         )
@@ -133,7 +133,9 @@ async function syncColppyClients() {
               data: {
                 name: name || undefined,
                 businessName: businessName || undefined,
-                taxCondition: taxCondition as any,
+                // Si Colppy no trae condición de IVA, no pisar la del ERP con
+                // el fallback (dejaría a un RI como consumidor final).
+                taxCondition: sinCondicionIva ? undefined : (taxCondition as any),
                 colppyId,
                 email,
                 phone,

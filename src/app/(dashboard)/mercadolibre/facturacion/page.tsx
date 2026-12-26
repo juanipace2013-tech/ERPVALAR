@@ -295,9 +295,9 @@ export default function FacturacionMlPage() {
                           ) : (
                             <Badge variant="destructive">Emisión incompleta: revisar</Badge>
                           )}
-                          {v.facturada.colppySyncStatus && v.facturada.colppySyncStatus !== 'OK' && v.facturada.colppySyncStatus !== 'NO_APLICA' && (
+                          {v.facturada.colppySyncStatus && v.facturada.colppySyncStatus !== 'OK' && v.facturada.colppySyncStatus !== 'NO_APLICA' && v.facturada.colppySyncStatus !== 'MOTOR_OK' && (
                             <Badge variant={v.facturada.colppySyncStatus === 'BORRADOR_FCE' ? 'secondary' : 'destructive'}>
-                              {v.facturada.colppySyncStatus === 'BORRADOR_FCE' ? 'Colppy: borrador FCE (tildar y aprobar)' : `Colppy: ${v.facturada.colppySyncStatus}`}
+                              {v.facturada.colppySyncStatus === 'BORRADOR_FCE' ? 'Colppy: borrador FCE (tildar y aprobar)' : v.facturada.colppySyncStatus.startsWith('MOTOR_') ? 'Contabilidad: pendiente de registrar' : `Colppy: ${v.facturada.colppySyncStatus}`}
                             </Badge>
                           )}
                           {v.facturada.mlUploadStatus === 'OK' ? (

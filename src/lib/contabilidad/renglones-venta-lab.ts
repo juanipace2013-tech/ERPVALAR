@@ -35,6 +35,8 @@ type ItemFactura = {
 
 type ItemPayload = {
   idItem?: number | string | null
+  /** SKU del artículo (lo trae la línea cuando es un producto de inventario) */
+  codigo?: string | null
   Descripcion?: string | null
   ImporteUnitario?: number | string | null
   Cantidad?: number | string | null
@@ -72,7 +74,7 @@ export function renglonesVentaLab(
       l.subtotal !== undefined && l.subtotal !== null
         ? n(l.subtotal)
         : Math.round(cantidad * precioUnitario * (1 - dtoPct / 100) * 100) / 100
-    return { sku: skuPorItemColppy.get(n(l.idItem)) || '', descripcion: String(l.Descripcion ?? ''), cantidad, precioUnitario, dtoPct, alicuota, subtotal }
+    return { sku: skuPorItemColppy.get(n(l.idItem)) || String(l.codigo ?? '').trim(), descripcion: String(l.Descripcion ?? ''), cantidad, precioUnitario, dtoPct, alicuota, subtotal }
   })
   // Hasta un centavo de redondeo por renglón: si no cierra, el payload no es el de esta factura. Con la
   // cotización en precios con IVA, el InvoiceItem tiene el precio final y el payload el neto.

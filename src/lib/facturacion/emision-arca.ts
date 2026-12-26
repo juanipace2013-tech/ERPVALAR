@@ -301,7 +301,10 @@ export function notaRegistroColppy(notes: string | null | undefined, res: { idFa
  * Reintenta el alta en Colppy de una factura ya emitida por el ERP cuyo
  * registro falló. Idempotente: si ya tiene colppyId no hace nada.
  */
-export async function reintentarAltaColppy(invoiceId: string): Promise<{ ok: boolean; colppyId?: string; error?: string; borradorFce?: boolean }> {
+export async function reintentarAltaColppy(
+  invoiceId: string,
+  actor?: string,
+): Promise<{ ok: boolean; colppyId?: string; error?: string; borradorFce?: boolean; motor?: boolean; avisos?: string[] }> {
   const inv = await prisma.invoice.findUnique({
     where: { id: invoiceId },
     select: { id: true, invoiceNumber: true, colppyId: true, colppyPayload: true, emitidaPor: true, colppySyncStatus: true, cbteTipo: true, notes: true },
@@ -309,6 +312,12 @@ export async function reintentarAltaColppy(invoiceId: string): Promise<{ ok: boo
   if (!inv) return { ok: false, error: 'Factura no encontrada' }
   if (inv.emitidaPor !== 'ARCA') return { ok: false, error: 'La factura no fue emitida por el ERP' }
   if (inv.colppyId) return { ok: true, colppyId: inv.colppyId }
+  // Motor contable propio: el reintento registra la factura en el motor (idempotente por id)
+  const { reintentoVaAlMotor, registrarVentaEnMotor } = await import('@/lib/motor/ventas')
+  if (reintentoVaAlMotor(inv)) {
+    const r = await registrarVentaEnMotor(inv.id, { actor })
+    return r.estado === 'OK' ? { ok: true, motor: true, avisos: r.avisos } : { ok: false, motor: true, error: r.error ?? 'No se pudo registrar en la contabilidad' }
+  }
   // Registro en Colppy apagado (COLPPY_REGISTRO=0): no se manda nada a Colppy.
   // La factura queda como está (sin tocar su estado) para cuando se prenda.
   if (!colppyRegistroActivo()) return { ok: false, error: `${MSG_COLPPY_APAGADO}: la factura no se registra en Colppy` }

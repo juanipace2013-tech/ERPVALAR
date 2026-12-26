@@ -17,7 +17,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   }
 
   const { id } = await params
-  const r = await reintentarAltaColppy(id)
+  const r = await reintentarAltaColppy(id, session.user.email || undefined)
   if (r.ok) {
     logAudit({
       userId: session.user.id,
@@ -26,11 +26,13 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       action: 'UPDATE',
       entity: 'INVOICE',
       entityId: id,
-      description: r.borradorFce
+      description: r.motor
+        ? `Reintento de registro en la contabilidad OK${r.avisos?.length ? ` (${r.avisos.join(' · ')})` : ''}`.slice(0, 500)
+        : r.borradorFce
         ? `Borrador FCE creado en Colppy (colppyId ${r.colppyId}): falta tildar FCE y aprobar`
         : `Reintento de alta en Colppy OK (colppyId ${r.colppyId})`,
     })
-    return NextResponse.json({ success: true, colppyId: r.colppyId, borradorFce: !!r.borradorFce })
+    return NextResponse.json({ success: true, colppyId: r.colppyId, borradorFce: !!r.borradorFce, motor: !!r.motor, avisos: r.avisos ?? [] })
   }
   return NextResponse.json({ success: false, error: r.error }, { status: 502 })
 }

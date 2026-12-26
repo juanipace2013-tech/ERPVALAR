@@ -244,8 +244,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       setRetrying(true)
       const r = await fetch(`/api/facturas/${id}/reenviar-colppy`, { method: 'POST' })
       const data = await r.json()
-      if (!r.ok || !data.success) throw new Error(data.error || 'Error al reenviar a Colppy')
-      if (data.borradorFce) {
+      if (!r.ok || !data.success) throw new Error(data.error || 'Error al registrar')
+      if (data.motor) {
+        const avisos: string[] = data.avisos ?? []
+        if (avisos.length) toast.warning('Registrada en la contabilidad, con avisos', { description: avisos.join(' · '), duration: 15000 })
+        else toast.success('Registrada en la contabilidad')
+      } else if (data.borradorFce) {
         toast.success('Borrador creado en Colppy', {
           description: `ID ${data.colppyId}: abrilo en Colppy, tildá "Factura de crédito electrónica MiPyME (FCE)" y aprobalo`,
           duration: 15000,
@@ -255,7 +259,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       }
       fetchInvoice()
     } catch (e) {
-      toast.error('No se pudo registrar en Colppy', { description: (e as Error).message })
+      toast.error((invoice?.colppySyncStatus ?? '').startsWith('MOTOR_') ? 'No se pudo registrar en la contabilidad' : 'No se pudo registrar en Colppy', { description: (e as Error).message })
     } finally {
       setRetrying(false)
     }
@@ -437,6 +441,9 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const esExportacion = esCbteExportacion(invoice.cbteTipo) || invoice.invoiceType === 'E'
   const exportacion = invoice.exportacion ?? null
   const cargaManualColppy = invoice.colppySyncStatus === 'MANUAL' && !invoice.colppyId
+  // Motor contable propio (MOTOR_CONTABLE=1): estado del registro de la venta
+  const estadoMotor = (invoice.colppySyncStatus ?? '').startsWith('MOTOR_')
+  const motorSinRegistrar = invoice.colppySyncStatus === 'MOTOR_PENDIENTE' || invoice.colppySyncStatus === 'MOTOR_ERROR'
   const clienteExterior = esClienteExterior(invoice.customer)
   const ncVigentes = invoice.relatedInvoices.filter((r) => r.transactionType === 'CREDIT_NOTE' && r.status !== 'CANCELLED')
   const acreditado = ncVigentes.reduce((s, r) => s + Number(r.total), 0)
@@ -576,10 +583,10 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             </Button>
           </>
         )}
-        {!colppyApagado && puedeReintentarColppy(invoice) && (
+        {(!colppyApagado || motorSinRegistrar) && puedeReintentarColppy(invoice) && (
           <Button variant="outline" onClick={reintentarColppy} disabled={retrying}>
             {retrying ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-            Reintentar registro en Colppy
+            {motorSinRegistrar ? 'Reintentar registro en contabilidad' : 'Reintentar registro en Colppy'}
           </Button>
         )}
         {puedeNC && (
@@ -981,8 +988,31 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   </div>
                 )}
                 <div className="pt-2 border-t">
-                  <p className="text-gray-600">Colppy</p>
-                  {invoice.colppySyncStatus === 'BORRADOR_FCE' ? (
+                  <p className="text-gray-600">{estadoMotor ? 'Contabilidad' : 'Colppy'}</p>
+                  {invoice.colppySyncStatus === 'MOTOR_OK' ? (
+                    <div>
+                      <p className="font-semibold text-green-700 flex items-center">
+                        <CheckCircle2 className="h-4 w-4 mr-1" /> Registrada en la contabilidad
+                      </p>
+                      {invoice.colppySyncError && (
+                        <div className="mt-1 rounded bg-amber-50 border border-amber-200 p-2 text-amber-900 text-xs break-words">
+                          <AlertTriangle className="h-3 w-3 inline mr-1" />
+                          {invoice.colppySyncError}
+                        </div>
+                      )}
+                    </div>
+                  ) : motorSinRegistrar ? (
+                    <div>
+                      <p className="font-semibold text-amber-700 flex items-center">
+                        <AlertTriangle className="h-4 w-4 mr-1" />{' '}
+                        {invoice.colppySyncStatus === 'MOTOR_ERROR' ? 'La contabilidad no la aceptó: revisar' : 'Pendiente de registrar en la contabilidad'}
+                      </p>
+                      {invoice.colppySyncError && <p className="text-xs text-gray-600 mt-1 break-words">{invoice.colppySyncError}</p>}
+                      <p className="text-xs text-gray-600 mt-1">
+                        La factura está emitida. Se reintenta sola; también podés usar «Reintentar registro en contabilidad».
+                      </p>
+                    </div>
+                  ) : invoice.colppySyncStatus === 'BORRADOR_FCE' ? (
                     <div>
                       <p className="font-semibold text-blue-700 flex items-center">
                         <AlertTriangle className="h-4 w-4 mr-1" /> Borrador en Colppy (ID {invoice.colppyId})

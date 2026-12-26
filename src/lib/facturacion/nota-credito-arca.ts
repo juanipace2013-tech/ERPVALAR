@@ -20,6 +20,7 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { colppyRegistroActivo, COLPPY_SYNC_NO_APLICA } from '@/lib/colppy-registro'
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas'
+import { registrarVentaEnMotorBg } from '@/lib/motor/ventas'
 import {
   colppyCreateInvoice,
   colppyLeerFacturaVenta,
@@ -971,6 +972,8 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
   }
 
   archivarFacturaEnSharePointBg(ncId)
+  // Motor contable propio (MOTOR_CONTABLE=1): la NC ya tiene CAE; va en segundo plano
+  registrarVentaEnMotorBg(ncId)
 
   return {
     ok: true,

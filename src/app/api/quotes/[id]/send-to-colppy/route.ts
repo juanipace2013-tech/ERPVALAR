@@ -18,6 +18,7 @@ import { facturaEnPesos, itemsEnPesos, type MonedaFactura } from '@/lib/facturac
 import { esClienteExterior } from '@/lib/cliente-exterior';
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas';
 import { armarBorradorFacturaBg } from '@/lib/email/borrador-factura';
+import { registrarVentaEnMotorBg } from '@/lib/motor/ventas';
 import { signoCantidad } from '@/lib/facturacion/cantidades';
 import { withClientReference } from '@/lib/quotes/client-reference';
 import { colppyRegistroActivo, COLPPY_SYNC_NO_APLICA } from '@/lib/colppy-registro';
@@ -723,6 +724,8 @@ export async function POST(
     if (emisionArca) archivarFacturaEnSharePointBg(invoiceIdCreado);
     // Borrador del mail al cliente en el buzón de administración
     if (emisionArca) armarBorradorFacturaBg(invoiceIdCreado);
+    // Motor contable propio (MOTOR_CONTABLE=1): ya con CAE, en segundo plano
+    if (emisionArca) registrarVentaEnMotorBg(invoiceIdCreado, session.user.email);
 
     syncStockForSkusFireAndForget(skusFacturados, {
       quoteId: quote.id,

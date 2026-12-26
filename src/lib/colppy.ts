@@ -2188,6 +2188,10 @@ export async function sendQuoteToColppy(
             it.tipoItem = 'P';
             it.codigo = prep?.productSku || it.codigo || '';
             it.almacen = almacen;
+          } else if (!conColppy && prep?.productSku) {
+            // Colppy apagado: el SKU va igual en la línea (lo usan la NC por
+            // unidades y el registro en el motor contable para mover stock)
+            it.codigo = prep.productSku;
           }
         }
         facturaPayload.nroFactura1 = String(emision.puntoVenta).padStart(4, '0');

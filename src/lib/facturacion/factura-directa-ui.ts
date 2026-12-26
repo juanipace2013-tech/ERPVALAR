@@ -905,7 +905,7 @@ export function tipoCambioDesdeApi(json: unknown): { rate: number; fecha: string
 export const REGISTRANDO_COLPPY_VENCE_MS = 15 * 60 * 1000
 
 /** Estados en los que el botón "Reintentar registro en Colppy" no corresponde */
-const COLPPY_SIN_REINTENTO = ['OK', 'BORRADOR_FCE', 'MANUAL', 'NO_APLICA']
+const COLPPY_SIN_REINTENTO = ['OK', 'BORRADOR_FCE', 'MANUAL', 'NO_APLICA', 'MOTOR_OK']
 
 /**
  * ¿Mostrar "Reintentar registro en Colppy"? Factura del ERP sin id de Colppy
@@ -963,6 +963,9 @@ export function etiquetaColppyAsociado(status: string | null | undefined): strin
   if (!status || status === 'OK') return null
   if (status === 'BORRADOR_FCE') return 'Borrador FCE en Colppy'
   if (status === 'NO_APLICA') return 'No se registra en Colppy'
+  // Motor contable propio
+  if (status === 'MOTOR_OK') return null
+  if (status === 'MOTOR_PENDIENTE' || status === 'MOTOR_ERROR') return 'Pendiente en contabilidad'
   if (status === 'REGISTRANDO') return 'Registrando en Colppy'
   return 'Pendiente Colppy'
 }

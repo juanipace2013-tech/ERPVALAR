@@ -47,6 +47,7 @@ import { colppyRegistroActivo, MSG_COLPPY_APAGADO } from '@/lib/colppy-registro'
 import { esCuitValido, normalizeCuit } from '@/lib/cuit-utils'
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas'
 import { armarBorradorFacturaBg } from '@/lib/email/borrador-factura'
+import { registrarVentaEnMotorBg } from '@/lib/motor/ventas'
 import { subirFacturaAMl } from '@/lib/mercadolibre/facturacion'
 import { MlApiError } from '@/lib/mercadolibre/client'
 import {
@@ -1205,6 +1206,8 @@ export async function emitirFacturaDirecta(pedido: PedidoFacturaDirecta, user: {
   // Interruptor general apagado: el detalle por renglón se guarda igual (lo
   // leen el PDF y la NC por unidades), sin mandar nada a Colppy
   if (!conColppy && !colppyRegistroActivo()) await guardarDetalleSinColppy(invoice.invoiceId)
+  // Motor contable propio (MOTOR_CONTABLE=1): ya con CAE y con el detalle guardado, en segundo plano
+  registrarVentaEnMotorBg(invoice.invoiceId)
   logger.info(
     `[Factura directa] ${invoice.invoiceNumber} CAE ${emision.cae} a ${cliente.name} (${pedido.moneda} ${calculo.totales.total}; Colppy ${colppy.estado}${packId ? `; ML ${ml?.ok ? 'OK' : 'ERROR'}` : ''})`
   )

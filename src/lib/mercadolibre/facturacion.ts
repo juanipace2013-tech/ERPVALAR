@@ -49,6 +49,7 @@ import { buildFacturaPdfData } from '@/lib/facturacion/factura-pdf-data'
 import { totalesFacturaB } from '@/lib/facturacion/totales-factura'
 import { generateFacturaPDF, facturaPdfFilename } from '@/lib/pdf/factura-generator'
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas'
+import { registrarVentaEnMotorBg } from '@/lib/motor/ventas'
 import { PESTANA_FACTURA_ML } from './facturacion-form'
 import {
   MlApiError,
@@ -1465,6 +1466,8 @@ export async function facturarVentaMl(params: {
     if (skus.length) syncStockForSkusFireAndForget(skus, { quoteNumber: `ML ${packId}`, action: 'factura-ml' })
 
     archivarFacturaEnSharePointBg(invoiceId)
+    // Motor contable propio (MOTOR_CONTABLE=1): ya con CAE, en segundo plano
+    registrarVentaEnMotorBg(invoiceId)
     const mlUpload = await subirFacturaAMl(packId)
     logger.info(`[ML Facturación] ${referencia} → ${invoiceNumber} CAE ${emitida.cae} (Colppy ${sinColppy ? COLPPY_SYNC_NO_APLICA : colppyPendiente ? 'PENDIENTE' : colppyResult.colppyBorradorFce ? 'BORRADOR_FCE' : 'OK'}, ML ${mlUpload.ok ? 'OK' : 'ERROR'})`)
 

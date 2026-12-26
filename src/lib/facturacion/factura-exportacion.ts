@@ -64,6 +64,7 @@ import { MARCA_COLPPY_MANUAL } from '@/lib/facturacion/colppy-manual'
 import { calcDueDate } from '@/lib/quote-workflow'
 import { sincronizarComisionesDeQuote } from '@/lib/comisiones/liquidacion'
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas'
+import { registrarVentaEnMotorBg } from '@/lib/motor/ventas'
 import { withClientReference } from '@/lib/quotes/client-reference'
 
 // ---------------------------------------------------------------------------
@@ -1136,6 +1137,8 @@ export function emitirFacturaExportacion(
       })
     )
     archivarFacturaEnSharePointBg(invoiceId)
+    // Motor contable propio (MOTOR_CONTABLE=1): ya con CAE, en segundo plano
+    registrarVentaEnMotorBg(invoiceId)
 
     return {
       ...comunes,

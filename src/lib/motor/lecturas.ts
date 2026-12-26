@@ -181,6 +181,8 @@ interface FilaEstadoMotor {
   currency?: string
   reference?: string | null
   kind?: string
+  /** Número del recibo u orden de pago */
+  number?: string | number | null
 }
 
 /** Respuesta de GET /api/statement?party=&date= (estado del tercero a una fecha) */
@@ -273,7 +275,7 @@ export function armarCuentaCorriente(
     filas.push({
       fecha: s.date,
       tipo: recibo,
-      comprobante: numeroDe(s.id, d),
+      comprobante: numeroDe(s.id, s.number != null ? { number: String(s.number) } : d),
       descripcion: s.unapplied > 0 ? `Sin aplicar $ ${pesos(s.unapplied).toLocaleString('es-AR', { minimumFractionDigits: 2 })}` : lado === 'cliente' ? 'Cobro' : 'Pago',
       debe: 0,
       haber: pesos(s.amount),
@@ -347,9 +349,9 @@ export function armarCuentaCorriente(
 const TOPE_DETALLES = 150
 
 /**
- * Lee del motor la cuenta corriente de un tercero. El estado de cuenta del
- * motor no trae número ni tipo de comprobante: se completan con lo pendiente
- * (/api/pending) y, para lo ya cancelado, con /api/operation.
+ * Lee del motor la cuenta corriente de un tercero. El estado de cuenta trae el
+ * número y el tipo de cada comprobante; con un motor anterior a ese cambio se
+ * completan con lo pendiente (/api/pending) y con /api/operation.
  */
 export async function cuentaCorrienteDesdeMotor(party: string, hoy: string = hoyArgentina()): Promise<CuentaCorrienteMotor> {
   const corte = fechaCorteMotor()
@@ -363,7 +365,7 @@ export async function cuentaCorrienteDesdeMotor(party: string, hoy: string = hoy
   for (const c of pendientes.credits || []) detalles.set(c.id, c.kind === 'ADVANCE' ? { number: c.reference } : { reference: c.reference })
 
   const faltan = [...(actual.documents || []), ...(actual.settlements || []), ...(actual.credits || [])]
-    .filter((f) => f.date > corte && !detalles.has(f.id))
+    .filter((f) => f.date > corte && !detalles.has(f.id) && !f.reference && f.number == null)
     .sort((a, b) => (a.date < b.date ? 1 : -1))
     .slice(0, TOPE_DETALLES)
   const TANDA = 10

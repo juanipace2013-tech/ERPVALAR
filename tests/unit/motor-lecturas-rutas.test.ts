@@ -223,12 +223,12 @@ describe('GET /api/proveedores/[id]/account-statement (prendido)', () => {
       party,
       date: '2027-01-20',
       documents: [],
-      settlements: [{ id: 'OP-1', date: '2027-01-15', amount: 400000, unapplied: 0 }],
+      // El estado de cuenta ya trae el número de la orden de pago
+      settlements: [{ id: 'OP-1', date: '2027-01-15', amount: 400000, unapplied: 0, number: '0001-00005507' }],
       credits: [],
       balance: 600000,
     }
     motorRutas[`/api/pending?party=${P}`] = { party: P, kind: 'SUPPLIER', documents: [], credits: [], balance: 600000 }
-    motorRutas['/api/operation?id=OP-1'] = { id: 'OP-1', kind: 'paymentOrder', status: 'CONFIRMED', number: '0001-00005507' }
     const { GET } = await import('@/app/api/proveedores/[id]/account-statement/route')
     const d = await (await GET(pedir('/api/proveedores/sup1/account-statement'), { params: Promise.resolve({ id: 'sup1' }) })).json()
     expect(d.currentBalance).toBe(6000)
@@ -238,6 +238,8 @@ describe('GET /api/proveedores/[id]/account-statement (prendido)', () => {
       ['PAYMENT', '0001-00005507', 0, 4000, 6000],
     ])
     expect(d.totalPayments).toBe(4000)
+    // Con el número en el estado de cuenta no hace falta consultar cada operación
+    expect(red.motor.some((r) => r.startsWith('/api/operation'))).toBe(false)
     expect(red.colppy).toEqual([])
   })
 })

@@ -54,7 +54,7 @@ Las que no se pueden confirmar quedan como están y se cuentan como "sin confirm
 
 ## Consultas que le faltan al motor (no bloquean)
 
-1. **Estado de cuenta con número y tipo de comprobante.** `GET /api/statement` no trae `reference` ni el tipo. Hoy se completa con `/api/pending` (lo pendiente) y un `GET /api/operation` por cada comprobante ya cancelado (tope 150 por consulta). Un comprobante cancelado sale con el id de la operación (`ERP-A0007-00000001`) en vez del número limpio.
+1. ~~Estado de cuenta con número y tipo de comprobante.~~ Resuelto: `GET /api/statement` ya trae `reference`, `kind` y el `number` de recibos y órdenes de pago. Con un motor anterior a ese cambio el ERP sigue funcionando (completa con `/api/pending` y `/api/operation`).
 2. **Cantidad de operaciones en borrador** en `/api/health`, para el tablero. Hoy el tablero cuenta lo pendiente del lado del ERP.
 
 ## Última sincronización de clientes y proveedores (antes del corte)

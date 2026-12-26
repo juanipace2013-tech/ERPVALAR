@@ -104,7 +104,8 @@ export interface SaldoMotor {
   tax_id: string | null
   /** Centavos de peso; en proveedores, positivo = se les debe */
   balance: number
-  currencyBalances?: Record<string, number>
+  /** Saldo en la moneda de cada comprobante */
+  currencyBalances?: Array<{ currency: string; balance: number }>
 }
 
 export interface PendienteMotor {
@@ -120,19 +121,47 @@ export interface PendienteMotor {
   total: number
   pending: number
   /** Centavos en la moneda del comprobante */
+  originalTotal: number
   originalPending: number
+}
+
+/** Anticipo, nota de crédito o saldo a favor sin aplicar */
+export interface CreditoMotor {
+  id: string
+  reference: string
+  kind: 'ADVANCE' | 'CREDIT_NOTE' | 'OPENING_CREDIT'
+  date: string
+  currency: 'ARS' | 'USD'
+  rate: string | null
+  total: number
+  originalTotal: number
+  unapplied: number
+  originalUnapplied: number
+}
+
+export interface PendientesMotor {
+  party: string
+  name: string
+  tax_id: string | null
+  kind: 'CUSTOMER' | 'SUPPLIER'
+  documents: PendienteMotor[]
+  credits: CreditoMotor[]
+  /** Σ pending − Σ unapplied, en centavos de peso */
+  balance: number
 }
 
 export interface BancoMotor {
   id: string
   name: string
   currency: 'ARS' | 'USD'
+  /** Cuenta contable */
   account: string
+  number?: string
   active: boolean
 }
 
 export const motorSaldos = (kind: 'CUSTOMER' | 'SUPPLIER') => motorGet<SaldoMotor[]>(`/api/balances?kind=${kind}`)
-export const motorPendientes = (party: string) => motorGet<{ documents?: PendienteMotor[]; credits?: unknown[] } | PendienteMotor[]>(`/api/pending?party=${encodeURIComponent(party)}`)
+export const motorPendientes = (party: string) => motorGet<PendientesMotor>(`/api/pending?party=${encodeURIComponent(party)}`)
 export const motorBancos = () => motorGet<BancoMotor[]>('/api/banks')
 export const motorSalud = () => motorGet<{ ok: boolean; db?: string; period?: string }>('/api/health')
 

@@ -258,7 +258,9 @@ export default function NewCustomerPage() {
       }
 
       const customer = await response.json()
-      if (customer.colppy?.omitido === 'exterior') {
+      if (customer.colppy?.omitido === 'apagado') {
+        toast.success('Cliente creado')
+      } else if (customer.colppy?.omitido === 'exterior') {
         toast.success('Cliente del exterior creado (queda solo en el ERP, no se sube a Colppy)')
       } else if (customer.colppy?.ok) {
         toast.success(customer.colppy.creado ? 'Cliente creado en el ERP y dado de alta en Colppy' : 'Cliente creado y vinculado al que ya existía en Colppy')

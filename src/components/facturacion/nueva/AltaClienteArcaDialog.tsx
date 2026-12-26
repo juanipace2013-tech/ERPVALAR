@@ -134,7 +134,9 @@ export function AltaClienteArcaDialog({
         const detalle = Array.isArray(d.details) ? d.details.map((x: { message: string }) => x.message).join(', ') : null
         throw new Error(detalle || d.error || 'No se pudo crear el cliente')
       }
-      if (d.colppy?.ok) {
+      if (d.colppy?.omitido === 'apagado') {
+        toast.success('Cliente creado')
+      } else if (d.colppy?.ok) {
         toast.success(d.colppy.creado ? 'Cliente creado en el ERP y dado de alta en Colppy' : 'Cliente creado y vinculado al que ya existía en Colppy')
       } else {
         toast.success('Cliente creado en el ERP')

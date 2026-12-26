@@ -43,6 +43,7 @@ import {
   type EmisionExternaResultado,
 } from '@/lib/colppy'
 import { syncStockForSkusFireAndForget } from '@/lib/colppy-inventory'
+import { colppyRegistroActivo, MSG_COLPPY_APAGADO } from '@/lib/colppy-registro'
 import { esCuitValido, normalizeCuit } from '@/lib/cuit-utils'
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas'
 import { armarBorradorFacturaBg } from '@/lib/email/borrador-factura'
@@ -245,9 +246,13 @@ export interface ResultadoRegistroColppy {
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** FACTURACION_REGISTRAR_COLPPY (default true): registrar la factura directa en Colppy después de emitirla */
+/**
+ * ¿Registrar la factura directa en Colppy después de emitirla? Sí por defecto.
+ * Se apaga con el interruptor general COLPPY_REGISTRO=0 (src/lib/colppy-registro.ts)
+ * o con el propio de la factura directa, FACTURACION_REGISTRAR_COLPPY=false.
+ */
 export function colppyHabilitado(): boolean {
-  return (process.env.FACTURACION_REGISTRAR_COLPPY ?? 'true').trim().toLowerCase() !== 'false'
+  return colppyRegistroActivo() && (process.env.FACTURACION_REGISTRAR_COLPPY ?? 'true').trim().toLowerCase() !== 'false'
 }
 
 /**
@@ -1197,6 +1202,9 @@ export async function emitirFacturaDirecta(pedido: PedidoFacturaDirecta, user: {
   const colppy: ResultadoRegistroColppy = conColppy
     ? await registrarFacturaDirectaEnColppy(invoice.invoiceId)
     : { ok: false, estado: 'NO_APLICA' }
+  // Interruptor general apagado: el detalle por renglón se guarda igual (lo
+  // leen el PDF y la NC por unidades), sin mandar nada a Colppy
+  if (!conColppy && !colppyRegistroActivo()) await guardarDetalleSinColppy(invoice.invoiceId)
   logger.info(
     `[Factura directa] ${invoice.invoiceNumber} CAE ${emision.cae} a ${cliente.name} (${pedido.moneda} ${calculo.totales.total}; Colppy ${colppy.estado}${packId ? `; ML ${ml?.ok ? 'OK' : 'ERROR'}` : ''})`
   )
@@ -1494,6 +1502,46 @@ export function cotizacionSinteticaParaColppy(
   }
 }
 
+/**
+ * Registro en Colppy apagado (COLPPY_REGISTRO=0): guarda en la Invoice el
+ * detalle por renglón (colppyPayload) de una factura directa recién emitida,
+ * armado con el mismo cálculo de siempre pero SIN ir a Colppy. Lo leen el PDF
+ * y la NC por unidades. Best effort: la factura ya está emitida y guardada.
+ */
+async function guardarDetalleSinColppy(invoiceId: string): Promise<void> {
+  try {
+    const inv = await prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      include: {
+        customer: {
+          select: { id: true, name: true, cuit: true, taxCondition: true, address: true, city: true, postalCode: true, province: true, phone: true, email: true, colppyId: true },
+        },
+        facturaDirecta: true,
+      },
+    })
+    if (!inv?.facturaDirecta || inv.colppyPayload) return
+    const fila = inv.facturaDirecta
+    const p = pedidoGuardado(fila)
+    const r = await sendQuoteToColppy(
+      {
+        action: p.condicionPago === 'Contado' ? 'factura-contado' : 'factura-cuenta-corriente',
+        condicionPago: p.condicionPago,
+        descripcion: referenciaColppyDirecta(inv.invoiceNumber, fila.mlPackId),
+        fechaFactura: inv.issueDate,
+        emisionExterna: emisionYaRealizada({ ...inv, fceTransmision: p.cliente.fceTransmision }),
+      },
+      cotizacionSinteticaParaColppy(inv, p.lineas, { id: fila.id, mlPackId: fila.mlPackId, pedido: p })
+    )
+    if (!r.colppyOmitido || !r.colppyInvoicePayload) {
+      logger.warn(`[Factura directa] No se pudo armar el detalle por renglón de ${inv.invoiceNumber}: ${r.error ?? 'sin detalle'}`)
+      return
+    }
+    await prisma.invoice.update({ where: { id: inv.id }, data: { colppyPayload: aJson(r.colppyInvoicePayload) } })
+  } catch (e) {
+    logger.warn(`[Factura directa] No se pudo guardar el detalle por renglón de ${invoiceId}: ${(e as Error).message}`)
+  }
+}
+
 async function crearEnColppy(payload: ColppyInvoicePayload) {
   let session = await getCachedColppySession()
   try {
@@ -1512,7 +1560,7 @@ async function estadoRegistroColppy(invoiceId: string): Promise<ResultadoRegistr
   if (inv.colppyId) return { ok: true, estado: inv.colppySyncStatus === 'BORRADOR_FCE' ? 'BORRADOR_FCE' : 'OK', colppyId: inv.colppyId }
   if (inv.colppySyncStatus === 'REGISTRANDO') return { ok: false, estado: 'EN_CURSO', error: 'La factura se está registrando en Colppy en este momento' }
   if (inv.colppySyncStatus === 'NO_APLICA') {
-    return { ok: false, estado: 'NO_APLICA', error: 'Esta factura no se registra en Colppy (FACTURACION_REGISTRAR_COLPPY=false al emitirla)' }
+    return { ok: false, estado: 'NO_APLICA', error: 'Esta factura no se registra en Colppy (el registro en Colppy estaba apagado al emitirla)' }
   }
   return { ok: false, estado: 'ERROR', error: inv.colppySyncError ?? `La factura no se puede registrar en Colppy (estado ${inv.colppySyncStatus ?? '-'})` }
 }
@@ -1527,6 +1575,11 @@ async function estadoRegistroColppy(invoiceId: string): Promise<ResultadoRegistr
  *     y la fecha del CAE.
  */
 export async function registrarFacturaDirectaEnColppy(invoiceId: string): Promise<ResultadoRegistroColppy> {
+  // Interruptor general apagado: no se toma el registro ni se va a Colppy; la
+  // factura queda en el estado que tenía (para cuando se vuelva a prender)
+  if (!colppyRegistroActivo()) {
+    return { ok: false, estado: 'NO_APLICA', error: `${MSG_COLPPY_APAGADO}: la factura no se registra en Colppy` }
+  }
   try {
     const tomada = await prisma.invoice.updateMany({
       where: {

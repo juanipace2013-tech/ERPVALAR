@@ -295,7 +295,7 @@ export default function FacturacionMlPage() {
                           ) : (
                             <Badge variant="destructive">Emisión incompleta: revisar</Badge>
                           )}
-                          {v.facturada.colppySyncStatus && v.facturada.colppySyncStatus !== 'OK' && (
+                          {v.facturada.colppySyncStatus && v.facturada.colppySyncStatus !== 'OK' && v.facturada.colppySyncStatus !== 'NO_APLICA' && (
                             <Badge variant={v.facturada.colppySyncStatus === 'BORRADOR_FCE' ? 'secondary' : 'destructive'}>
                               {v.facturada.colppySyncStatus === 'BORRADOR_FCE' ? 'Colppy: borrador FCE (tildar y aprobar)' : `Colppy: ${v.facturada.colppySyncStatus}`}
                             </Badge>

@@ -21,6 +21,7 @@
 import * as crypto from 'crypto'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
+import { colppyRegistroActivo } from '@/lib/colppy-registro'
 import { callColppyAPI, colppySleep, COLPPY_PAGE_THROTTLE_MS } from '@/lib/colppy'
 
 // ============================================================================
@@ -361,6 +362,9 @@ export function syncStockForSkusFireAndForget(
     new Set(skus.filter((s) => typeof s === 'string' && s.trim().length > 0))
   )
   if (cleanSkus.length === 0) return
+  // Registro en Colppy apagado: la venta no se mandó a Colppy, así que no hay
+  // stock nuevo que traer de allá (y un flujo de venta no abre sesión en Colppy)
+  if (!colppyRegistroActivo()) return
 
   logger.info(
     `[STOCK_SYNC_POST_BILLING] inicio — quote=${context.quoteNumber} action=${context.action} skus=[${cleanSkus.join(',')}]`

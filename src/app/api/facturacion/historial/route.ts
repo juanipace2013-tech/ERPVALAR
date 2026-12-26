@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { VENDEDOR_SELECCIONABLE } from '@/lib/vendedores'
+import { colppyRegistroActivo } from '@/lib/colppy-registro'
+import { FACTURA_VIGENTE, cotizacionFacturadaWhere, historialWhereSinColppy } from '@/lib/facturacion/historial-filtro'
 
 /**
  * GET /api/facturacion/historial
@@ -25,8 +27,13 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '0', 10)
     const pageSize = 20
 
+    // Registro en Colppy apagado (COLPPY_REGISTRO=0): "facturada" = tiene una
+    // factura vigente en el ERP, no la marca de envío a Colppy.
+    const sinColppy = !colppyRegistroActivo()
+    const facturada = cotizacionFacturadaWhere(sinColppy)
+
     // Filtro base: cotizaciones enviadas a Colppy
-    const where: any = {
+    const where: any = sinColppy ? historialWhereSinColppy({ facturada, vendedorId, clienteId, search, dateFrom, dateTo }) : {
       colppySyncedAt: { not: null },
       ...(vendedorId && { salesPersonId: vendedorId }),
       ...(clienteId && { customerId: clienteId }),
@@ -56,12 +63,12 @@ export async function GET(request: NextRequest) {
           salesPerson: { select: { id: true, name: true } },
           // Número fiscal de las facturas vigentes (A-0007-00000005), la última primero
           facturas: {
-            where: { estado: { notIn: ['ANULADA', 'ERROR_GUARDADO', 'NOTA_CREDITO'] } },
-            select: { numeroFactura: true, invoice: { select: { id: true, invoiceNumber: true } } },
+            where: FACTURA_VIGENTE,
+            select: { numeroFactura: true, fecha: true, invoice: { select: { id: true, invoiceNumber: true } } },
             orderBy: { fecha: 'desc' },
           },
         },
-        orderBy: { colppySyncedAt: 'desc' },
+        orderBy: sinColppy ? [{ colppySyncedAt: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }] : { colppySyncedAt: 'desc' },
         take: pageSize,
         skip: page * pageSize,
       }),
@@ -97,7 +104,7 @@ export async function GET(request: NextRequest) {
 
       return {
         id: q.id,
-        date: q.colppySyncedAt!.toISOString(),
+        date: (q.colppySyncedAt ?? q.facturas[0]?.fecha ?? q.updatedAt).toISOString(),
         colppyRef: numero || q.colppyInvoiceId || '—',
         // Factura del ERP para el link del número (null: no hay factura vinculada)
         facturaId: envio?.invoice?.id ?? viejaPorColppy?.id ?? null,
@@ -124,7 +131,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.customer.findMany({
         where: {
-          quotes: { some: { colppySyncedAt: { not: null } } },
+          quotes: { some: facturada },
         },
         select: { id: true, name: true },
         orderBy: { name: 'asc' },

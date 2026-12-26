@@ -527,6 +527,40 @@ describe('facturarVentaMl — Factura B (consumidor final)', () => {
     expect(db.customer.update).toHaveBeenCalledWith({ where: { id: 'CUS1' }, data: { colppyId: 'C77' } })
   })
 
+  it('registro en Colppy apagado (COLPPY_REGISTRO=0): la factura queda NO_APLICA con su detalle, no "pendiente"', async () => {
+    padron({ [CUIL_CF]: persona({ cuit: '20123456786', razonSocial: 'PEREZ JUAN', tipoPersona: 'FISICA', condicionIva: null }) })
+    // Lo que devuelve sendQuoteToColppy con el interruptor apagado: CAE sin alta en Colppy
+    ext.sendQuoteToColppy.mockImplementationOnce(async (options: SendToColppyOptions) => {
+      const emision = await options.emisionExterna!({
+        tipoFactura: 'B',
+        netoGravado: 20000,
+        totalIVA: 4200,
+        totalFactura: 24200,
+        currency: 'ARS',
+        exchangeRate: null,
+        fechaFactura: new Date(),
+        fechaVto: new Date(),
+        idCondicionPago: 'Contado',
+        descripcion: options.descripcion ?? '',
+      })
+      return {
+        success: true,
+        colppyOmitido: true,
+        emision,
+        colppyInvoicePayload: { idCliente: '', tipoFactura: 'B', netoGravado: 20000, totalIVA: 4200, totalFactura: 24200, items: [{ Descripcion: 'Válvula', Cantidad: 1, ImporteUnitario: 24200 }] },
+      }
+    })
+    const r = await facturarVentaMl({ packId: PACK, clase: 'B', user })
+
+    expect(r).toMatchObject({ invoiceNumber: 'B-0007-00000012', cae: '76000000000012', colppyPendiente: false, colppyBorradorFce: false, mlUpload: { ok: true } })
+    const inv = db.invoice.create.mock.calls[0][0].data
+    expect(inv).toMatchObject({ colppySyncStatus: 'NO_APLICA', colppySyncError: null, colppyId: null, total: 24200 })
+    expect(inv.colppyPayload.items).toHaveLength(1)
+    expect(inv.notes).not.toMatch(/Colppy/)
+    // Sin id de Colppy que guardar en el cliente
+    expect(db.customer.update).not.toHaveBeenCalledWith(expect.objectContaining({ data: { colppyId: expect.anything() } }))
+  })
+
   it('CUIL que ARCA no tiene: consumidor final con nombre y domicilio de ML, identificado con el DNI (96)', async () => {
     padron({})
     const r = await facturarVentaMl({ packId: PACK, clase: 'B', user })

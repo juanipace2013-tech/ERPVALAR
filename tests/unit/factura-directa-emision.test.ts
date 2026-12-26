@@ -593,6 +593,38 @@ describe('emisión: ARCA primero, Invoice, PDF y Colppy', () => {
     expect(invoices()[0].notes).not.toMatch(/PENDIENTE/)
   })
 
+  it('interruptor general apagado (COLPPY_REGISTRO=0): NO_APLICA y el detalle por renglón guardado igual', async () => {
+    process.env.COLPPY_REGISTRO = '0'
+    // Lo que devuelve sendQuoteToColppy con el interruptor apagado: arma el detalle sin ir a Colppy
+    ext.sendQuoteToColppy.mockImplementationOnce(async (options: SendToColppyOptions) => {
+      const emision = await options.emisionExterna!({
+        tipoFactura: 'A',
+        netoGravado: 1000,
+        totalIVA: 210,
+        totalFactura: 1210,
+        currency: 'ARS',
+        exchangeRate: null,
+        fechaFactura: options.fechaFactura ?? new Date(),
+        fechaVto: new Date(),
+        idCondicionPago: options.condicionPago!,
+        descripcion: options.descripcion!,
+      })
+      return { success: true, colppyOmitido: true, emision, colppyInvoicePayload: { idCliente: '', tipoFactura: 'A', items: [{ Descripcion: 'Válvula', Cantidad: 2 }] } }
+    })
+    try {
+      const res = await post(body())
+      expect(res.status).toBe(201)
+      expect((await res.json()).colppy).toEqual({ estado: 'NO_APLICA' })
+      expect(ext.sendQuoteToColppy).toHaveBeenCalledTimes(1)
+      // No se volvió a pedir el CAE: una sola emisión en ARCA
+      expect(ext.emitirComprobante).toHaveBeenCalledTimes(1)
+      expect(invoices()[0]).toMatchObject({ colppySyncStatus: 'NO_APLICA', colppyId: null, colppyPayload: { idCliente: '', items: [{ Descripcion: 'Válvula', Cantidad: 2 }] } })
+      expect(invoices()[0].notes).not.toMatch(/PENDIENTE/)
+    } finally {
+      delete process.env.COLPPY_REGISTRO
+    }
+  })
+
   it('si Colppy falla, responde 201 con estado ERROR y el payload guardado', async () => {
     ext.sendQuoteToColppy.mockResolvedValueOnce({ success: false, error: 'Colppy: timeout', errorStage: 'colppy', colppyInvoicePayload: { idCliente: 'C77', items: [] } })
     const res = await post(body())

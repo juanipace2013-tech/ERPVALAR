@@ -18,6 +18,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { colppyRegistroActivo, COLPPY_SYNC_NO_APLICA } from '@/lib/colppy-registro'
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas'
 import {
   colppyCreateInvoice,
@@ -354,7 +355,10 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
   if (inv.status === 'CANCELLED') throw new NotaCreditoError('La factura ya está anulada')
   // Factura directa (ARCA primero) que todavía no se registró en Colppy: sin
   // payload la NC no se registraría en Colppy y la cuenta corriente quedaría mal
-  if (!inv.colppyPayload && COLPPY_SIN_REGISTRAR.includes(inv.colppySyncStatus ?? '')) {
+  // Con el registro en Colppy apagado (COLPPY_REGISTRO=0) la NC tampoco va a
+  // Colppy: no hay nada que registrar antes.
+  const conColppy = colppyRegistroActivo()
+  if (conColppy && !inv.colppyPayload && COLPPY_SIN_REGISTRAR.includes(inv.colppySyncStatus ?? '')) {
     throw new NotaCreditoError(
       'Registrá primero la factura en Colppy ("Reintentar registro en Colppy" en la factura) y después emití la nota de crédito',
       409
@@ -617,7 +621,7 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
     if (sinVinculo.length) {
       advertencias.push(
         `No se pudo vincular con la cotización: ${sinVinculo.map((d) => d.linea.codigo || d.linea.descripcion.slice(0, 40)).join(', ')}. ` +
-          'Esas unidades no vuelven a quedar pendientes en la cotización (el stock en Colppy sí se devuelve).'
+          `Esas unidades no vuelven a quedar pendientes en la cotización${conColppy ? ' (el stock en Colppy sí se devuelve)' : ''}.`
       )
     }
   }
@@ -696,7 +700,9 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
         arcaObservaciones: em.observaciones.length ? em.observaciones.map((o) => `[${o.Code}] ${o.Msg}`).join(' · ') : null,
         relatedInvoiceId: inv.id,
         notes: `Nota de crédito ${esTotal ? 'TOTAL' : modo === 'UNIDADES' ? `POR UNIDADES (devolución: ${detalleDevolucion})` : 'PARCIAL'} s/ ${inv.invoiceNumber}${motivo ? ` — ${motivo}` : ''}. CAE ${em.cae}.${modo === 'UNIDADES' && inv.quote ? `\nCotización: ${vuelvenAPendiente ? 'las unidades vuelven a pendiente de facturar' : 'no vuelven a pendiente (el cliente no las quiere)'}` : ''}`,
-        colppySyncStatus: colppyPayload ? 'PENDIENTE' : null,
+        // Colppy apagado: el detalle (colppyPayload) se guarda igual, pero la
+        // NC no queda pendiente de nada
+        colppySyncStatus: !conColppy ? COLPPY_SYNC_NO_APLICA : colppyPayload ? 'PENDIENTE' : null,
         colppyPayload: colppyPayload ? (JSON.parse(JSON.stringify(colppyPayload)) as Prisma.InputJsonValue) : Prisma.JsonNull,
         items: esTotal
           ? {
@@ -870,7 +876,9 @@ async function emitirNotaCreditoInterno(invoiceId: string, opts: EmitirNotaCredi
   let colppyPendiente = false
   let colppyBorradorFce = false
   let colppyImputada = false
-  if (colppyPayload) {
+  if (!conColppy) {
+    logger.info('[NC] Registro en Colppy apagado: la NC no se manda a Colppy', { ncId, numero: numeroErp })
+  } else if (colppyPayload) {
     try {
       let session = await getCachedColppySession()
       // Imputación a la factura, como "Emitir NC" de Colppy (best effort: si

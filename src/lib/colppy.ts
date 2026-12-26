@@ -18,6 +18,7 @@ import { letraFacturaColppy } from '@/lib/facturacion/letra-factura';
 import { totalesFacturaA, totalesFacturaB } from '@/lib/facturacion/totales-factura';
 import { diasCondicionPago } from '@/lib/facturacion/condicion-pago';
 import { withClientReference } from '@/lib/quotes/client-reference';
+import { colppyRegistroActivo, MSG_COLPPY_APAGADO } from '@/lib/colppy-registro';
 
 // La regla de la letra vive en un módulo puro (la usan también los diálogos del
 // cliente); se re-exporta para los que ya la importan desde acá.
@@ -134,6 +135,12 @@ export interface SendToColppyResult {
   colppyInvoicePayload?: ColppyInvoicePayload;
   /** FCE MiPyME: quedó como BORRADOR en Colppy (tildar FCE y aprobar allá). */
   colppyBorradorFce?: boolean;
+  /**
+   * true cuando el registro en Colppy está apagado (COLPPY_REGISTRO=0, ver
+   * src/lib/colppy-registro.ts): se emitió en ARCA y NO se mandó nada a Colppy.
+   * `colppyInvoicePayload` trae igual el detalle por renglón para guardarlo.
+   */
+  colppyOmitido?: boolean;
 }
 
 /** Error lanzado por el hook de emisión externa (rechazo de ARCA). */
@@ -1733,6 +1740,12 @@ export async function sendQuoteToColppy(
       cuit: string;
       taxCondition: string;
       address?: string;
+      /**
+       * Días de pago del cliente en el ERP (Customer.paymentTerms). Solo se usa
+       * con el registro en Colppy apagado, donde no hay cliente de Colppy del
+       * que tomar la condición de pago.
+       */
+      paymentTerms?: number | null;
       /** Solo para el alta en Colppy si el cliente no existe (p. ej. CUIL sin padrón) */
       city?: string;
       postalCode?: string;
@@ -1785,13 +1798,35 @@ export async function sendQuoteToColppy(
       throw new Error('Cliente del exterior: se factura con Factura E de exportación (botón «Emitir Factura E» en la cotización o el tablero), no con Factura A/B');
     }
 
+    // Interruptor del registro en Colppy (src/lib/colppy-registro.ts). Apagado:
+    // no se abre sesión ni se manda nada a Colppy; el CAE se pide a ARCA con
+    // los datos del ERP y el llamador guarda la factura como NO_APLICA.
+    const conColppy = colppyRegistroActivo();
+    if (!conColppy) {
+      if (options.action === 'remito') {
+        throw new Error(`${MSG_COLPPY_APAGADO}: el remito de Colppy no está disponible (los remitos se hacen en el ERP)`);
+      }
+      if (!options.emisionExterna) {
+        throw new Error(`${MSG_COLPPY_APAGADO}: solo se puede facturar con la emisión propia del ERP (FACTURACION_EMISOR=arca)`);
+      }
+    }
+
     // 1. Sesión cacheada (antes: login + logout contra Colppy en cada envío)
-    session = await getCachedColppySession();
+    if (conColppy) session = await getCachedColppySession();
 
     // 2. Buscar o crear cliente (con retry automático ante sesión expirada).
     //    Serializado por CUIT: si otro envío está dando de alta al mismo
     //    cliente, se espera y se lo vuelve a buscar (nunca dos altas).
-    const customer = await conMutexClienteColppy(quote.customer.cuit, async () => {
+    //    Colppy apagado: el cliente es el del ERP (sin id de Colppy).
+    const customer: ColppyCustomer = !conColppy
+      ? {
+          idEntidad: '',
+          razonSocial: quote.customer.name,
+          cuit: quote.customer.cuit,
+          condicionIva: quote.customer.taxCondition,
+          idCondicionPago: quote.customer.paymentTerms != null ? String(quote.customer.paymentTerms) : undefined,
+        }
+      : await conMutexClienteColppy(quote.customer.cuit, async () => {
       const existente = await withRetry((s) => colppyFindCustomerByCUIT(s, quote.customer.cuit));
       if (existente) return existente;
       return withRetry((s) => colppyCreateCustomer(s, {
@@ -1912,10 +1947,14 @@ export async function sendQuoteToColppy(
     // 7. Ejecutar acciones según opción seleccionada
     const result: SendToColppyResult = {
       success: true,
-      customerPaymentTermsDays: parseInt(customer.idCondicionPago || '0') || 0,
+      // Colppy apagado: no hay dato de Colppy → no se pisa Customer.paymentTerms
+      customerPaymentTermsDays: conColppy ? parseInt(customer.idCondicionPago || '0') || 0 : undefined,
     };
 
-    if (options.action === 'remito' || options.action === 'remito-factura') {
+    if (!conColppy && options.action === 'remito-factura') {
+      logger.warn(`[Colppy] ${MSG_COLPPY_APAGADO}: se emite solo la factura de ${quote.quoteNumber}, sin remito de Colppy`);
+    }
+    if (conColppy && (options.action === 'remito' || options.action === 'remito-factura')) {
       const remito = await withRetry((s) => colppyCreateDeliveryNote(s, {
         idCliente: customer.idEntidad,
         fecha,
@@ -1981,9 +2020,13 @@ export async function sendQuoteToColppy(
         for (const p of localProducts) {
           colppyItemIds[p.sku] = String(p.colppyItemId);
         }
-        for (const sku of skusFactura) {
-          if (!colppyItemIds[sku]) {
-            colppyItemIds[sku] = await withRetry((s) => getColppyItemId(s, sku));
+        // Colppy apagado: no se exige Product.colppyItemId ni se lo busca allá
+        // (la línea queda con idItem 0; el artículo se identifica por su SKU)
+        if (conColppy) {
+          for (const sku of skusFactura) {
+            if (!colppyItemIds[sku]) {
+              colppyItemIds[sku] = await withRetry((s) => getColppyItemId(s, sku));
+            }
           }
         }
       }
@@ -2152,6 +2195,16 @@ export async function sendQuoteToColppy(
         facturaPayload.descripcion = `${facturaPayload.descripcion} - CAE ${emision.cae}`.slice(0, 100);
         result.colppyInvoicePayload = facturaPayload;
         payloadEnviado = facturaPayload;
+      }
+
+      if (!conColppy) {
+        // Colppy apagado: la factura ya tiene CAE y NO se registra en Colppy.
+        // El payload vuelve igual: es el detalle por renglón que guarda el
+        // llamador (PDF de la factura y NC por unidades).
+        result.colppyOmitido = true;
+        result.facturaNumber = result.emision?.numeroFormateado;
+        logger.info(`[Colppy] ${MSG_COLPPY_APAGADO}: ${quote.quoteNumber} emitida (${result.facturaNumber}) sin registrar en Colppy`);
+        return result;
       }
 
       console.log('=== PAYLOAD VENTA COLPPY ===', JSON.stringify(facturaPayload, null, 2));

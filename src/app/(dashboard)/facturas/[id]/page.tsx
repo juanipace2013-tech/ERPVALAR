@@ -134,6 +134,8 @@ interface Invoice {
   colppySyncStatus: string | null
   colppySyncError: string | null
   tieneColppyPayload: boolean
+  /** false = registro en Colppy apagado (COLPPY_REGISTRO=0) */
+  colppyRegistro?: boolean
   pdfUrl: string | null
   updatedAt?: string | null
   /** Venta de Mercado Libre facturada con este comprobante (candado + subida del PDF) */
@@ -483,7 +485,9 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   // La NC de una Factura E va por WSFEX (NC E, fase 2): este diálogo emite NC A/B y no aplica
   const puedeNC = esArca && esFactura && !esExportacion && invoice.status !== 'CANCELLED' && acreditado < Number(invoice.total) - 0.01
   // Factura del ERP todavía sin registrar en Colppy (sin payload): la NC se rechaza hasta registrarla
-  const ncEsperaColppy = ncRequiereRegistroColppy(invoice)
+  // (con el registro en Colppy apagado la NC tampoco va a Colppy: no espera nada)
+  const colppyApagado = invoice.colppyRegistro === false
+  const ncEsperaColppy = !colppyApagado && ncRequiereRegistroColppy(invoice)
   // Subida del PDF a la venta de ML: sin resultado y reciente puede estar en curso (no se ofrece reintentar)
   const subidaMl = invoice.mlOrderInvoice ? estadoSubidaMl(invoice.mlOrderInvoice) : null
   const nroFiscal =
@@ -572,7 +576,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             </Button>
           </>
         )}
-        {puedeReintentarColppy(invoice) && (
+        {!colppyApagado && puedeReintentarColppy(invoice) && (
           <Button variant="outline" onClick={reintentarColppy} disabled={retrying}>
             {retrying ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
             Reintentar registro en Colppy
@@ -1004,7 +1008,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                   ) : invoice.colppySyncStatus === 'NO_APLICA' && !invoice.colppyId ? (
                     <div>
                       <p className="font-semibold text-gray-700">No se registra en Colppy</p>
-                      <p className="text-xs text-gray-600 mt-1">Se emitió con el registro en Colppy apagado (FACTURACION_REGISTRAR_COLPPY=false).</p>
+                      <p className="text-xs text-gray-600 mt-1">Se emitió con el registro en Colppy apagado.</p>
                     </div>
                   ) : invoice.colppySyncStatus === 'REGISTRANDO' && !invoice.colppyId ? (
                     <div>

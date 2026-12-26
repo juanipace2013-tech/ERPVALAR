@@ -22,6 +22,8 @@ import {
 } from '@/lib/colppy/customer-cache';
 import { callColppyAPI, fetchAllColppyPages } from '@/lib/colppy';
 import { parseLimit } from '@/lib/pagination';
+import { colppyRegistroActivo } from '@/lib/colppy-registro';
+import { buscarClientesLocales, clienteLocalPorId, contarClientesLocales, todosLosClientesLocales } from '@/lib/clientes/buscador-local';
 
 // ============================================================================
 // CONFIGURACIÓN
@@ -307,6 +309,30 @@ export async function GET(request: NextRequest) {
     const all = searchParams.get('all') === 'true';
     const id = searchParams.get('id') || '';
 
+    // Registro en Colppy apagado (COLPPY_REGISTRO=0): mismo contrato, pero
+    // los clientes salen de la tabla Customer del ERP. No se llama a Colppy.
+    if (!colppyRegistroActivo()) {
+      if (id) {
+        const customer = await clienteLocalPorId(id);
+        return NextResponse.json({ customers: customer ? [customer] : [], total: customer ? 1 : 0, cached: false, origen: 'erp' });
+      }
+      if (all) {
+        const customers = await todosLosClientesLocales();
+        return NextResponse.json({ customers, total: customers.length, cached: false, origen: 'erp' });
+      }
+      if (search.length < 2) {
+        return NextResponse.json({
+          customers: [],
+          total: await contarClientesLocales(),
+          cached: false,
+          origen: 'erp',
+          message: 'Escribí al menos 2 caracteres para buscar',
+        });
+      }
+      const customers = await buscarClientesLocales(search, limit);
+      return NextResponse.json({ customers, total: customers.length, cached: false, origen: 'erp' });
+    }
+
     // Cargar cache si es necesario (puede tardar ~2 seg la primera vez)
     const allCustomers = await loadAllCustomers();
 
@@ -395,6 +421,13 @@ export async function POST() {
     const session = await auth()
     if (!session?.user) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+    }
+
+    // Registro en Colppy apagado: no hay cache de Colppy que refrescar (el
+    // buscador lee la tabla Customer del ERP en cada búsqueda)
+    if (!colppyRegistroActivo()) {
+      const total = await contarClientesLocales();
+      return NextResponse.json({ success: true, message: `Clientes del ERP: ${total}`, total, origen: 'erp' });
     }
 
     logger.info('[Colppy] Refrescando cache de clientes manualmente...');

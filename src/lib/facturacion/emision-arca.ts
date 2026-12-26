@@ -15,6 +15,7 @@
  */
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { colppyRegistroActivo, COLPPY_SYNC_NO_APLICA, MSG_COLPPY_APAGADO } from '@/lib/colppy-registro'
 import {
   EmisionExternaError,
   colppyCreateInvoice,
@@ -308,6 +309,10 @@ export async function reintentarAltaColppy(invoiceId: string): Promise<{ ok: boo
   if (!inv) return { ok: false, error: 'Factura no encontrada' }
   if (inv.emitidaPor !== 'ARCA') return { ok: false, error: 'La factura no fue emitida por el ERP' }
   if (inv.colppyId) return { ok: true, colppyId: inv.colppyId }
+  // Registro en Colppy apagado (COLPPY_REGISTRO=0): no se manda nada a Colppy.
+  // La factura queda como está (sin tocar su estado) para cuando se prenda.
+  if (!colppyRegistroActivo()) return { ok: false, error: `${MSG_COLPPY_APAGADO}: la factura no se registra en Colppy` }
+  if (inv.colppySyncStatus === COLPPY_SYNC_NO_APLICA) return { ok: false, error: 'Esta factura no se registra en Colppy (se emitió con el registro en Colppy apagado)' }
   // Factura E (exportación): se carga a mano en Colppy y se vincula pegando el id
   if (inv.colppySyncStatus === 'MANUAL') {
     return { ok: false, error: 'Esta factura se carga a mano en Colppy: cargala allá y pegá el id de Colppy en la factura' }

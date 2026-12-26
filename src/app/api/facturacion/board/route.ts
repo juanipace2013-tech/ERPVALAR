@@ -1,6 +1,7 @@
 import { auth } from '@/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { colppyRegistroActivo } from '@/lib/colppy-registro'
 import { logger } from '@/lib/logger'
 import { VENDEDOR_SELECCIONABLE } from '@/lib/vendedores'
 import {
@@ -234,6 +235,7 @@ export async function GET(request: NextRequest) {
       items: ProcessedItem[]
       column: KanbanColumn
       colppySyncedAt: string | null
+      colppyRegistro: boolean
       colppyInvoiceId: string | null
       billingTargetDate: string | null
       billingNote: string | null
@@ -445,6 +447,8 @@ export async function GET(request: NextRequest) {
         // Estado Colppy
         colppySyncedAt,
         colppyInvoiceId,
+        // false = registro en Colppy apagado (COLPPY_REGISTRO=0): las etiquetas dicen "Facturado"
+        colppyRegistro: colppyRegistroActivo(),
         // Programación de facturación
         billingTargetDate: quote.billingTargetDate ? quote.billingTargetDate.toISOString() : null,
         billingNote: quote.billingNote ?? null,

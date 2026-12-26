@@ -20,6 +20,7 @@ import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitida
 import { armarBorradorFacturaBg } from '@/lib/email/borrador-factura';
 import { signoCantidad } from '@/lib/facturacion/cantidades';
 import { withClientReference } from '@/lib/quotes/client-reference';
+import { colppyRegistroActivo, COLPPY_SYNC_NO_APLICA } from '@/lib/colppy-registro';
 
 // ============================================================================
 // TIPOS
@@ -295,6 +296,8 @@ export async function POST(
         cuit: quote.customer.cuit,
         taxCondition: quote.customer.taxCondition,
         address: quote.customer.address || undefined,
+        // Solo se usa con el registro en Colppy apagado (condición de pago del ERP)
+        paymentTerms: quote.customer.paymentTerms,
         phone: quote.customer.phone || undefined,
         email: quote.customer.email || undefined,
       },
@@ -330,6 +333,9 @@ export async function POST(
       emisionExterna: hookArca?.hook,
     };
     const result = await sendQuoteToColppy(options, quoteData);
+    // Registro en Colppy apagado (COLPPY_REGISTRO=0): la factura se emitió en
+    // ARCA y no se mandó nada a Colppy. No es un error ni queda pendiente.
+    const sinColppy = !!result.colppyOmitido;
 
     // Emisión ARCA ya realizada (aunque Colppy haya fallado después)
     const emisionArca = hookArca?.getEmision() ?? null;
@@ -443,7 +449,7 @@ export async function POST(
             issueDate: now,
             dueDate: calcDueDate(now, quote.customer.paymentTerms),
             notes: emisionArca
-              ? `Emitida por el ERP (ARCA) el ${now.toLocaleString('es-AR')}. CAE ${emisionArca.cae}. ${enPesos ? `Facturada en pesos (cotización en USD, TC ${fx}). ` : ''}${colppyPendiente ? 'PENDIENTE de registrar en Colppy.' : result.colppyBorradorFce ? `Borrador FCE en Colppy (${result.facturaId}): tildar FCE MiPyME y aprobar.` : `Registrada en Colppy (${result.facturaId}).`} ${remitoRef ? `Remito: ${remitoRef}` : ''}`.trim()
+              ? `Emitida por el ERP (ARCA) el ${now.toLocaleString('es-AR')}. CAE ${emisionArca.cae}. ${enPesos ? `Facturada en pesos (cotización en USD, TC ${fx}). ` : ''}${sinColppy ? '' : colppyPendiente ? 'PENDIENTE de registrar en Colppy.' : result.colppyBorradorFce ? `Borrador FCE en Colppy (${result.facturaId}): tildar FCE MiPyME y aprobar.` : `Registrada en Colppy (${result.facturaId}).`} ${remitoRef ? `Remito: ${remitoRef}` : ''}`.trim()
               : `Borrador enviado a Colppy el ${now.toLocaleString('es-AR')}. ${result.facturaNumber ? `Factura: ${result.facturaNumber}` : ''} ${result.remitoNumber ? `Remito: ${result.remitoNumber}` : ''}`.trim(),
             afipStatus: emisionArca ? 'APPROVED' : 'PENDING',
             paymentStatus: 'UNPAID',
@@ -462,7 +468,7 @@ export async function POST(
                   arcaObservaciones: emisionArca.observaciones.length
                     ? emisionArca.observaciones.map((o) => `[${o.Code}] ${o.Msg}`).join(' · ')
                     : null,
-                  colppySyncStatus: colppyPendiente ? 'PENDIENTE' : result.colppyBorradorFce ? 'BORRADOR_FCE' : 'OK',
+                  colppySyncStatus: sinColppy ? COLPPY_SYNC_NO_APLICA : colppyPendiente ? 'PENDIENTE' : result.colppyBorradorFce ? 'BORRADOR_FCE' : 'OK',
                   colppySyncError: colppyPendiente ? (result.error || 'error desconocido').slice(0, 2000) : null,
                   colppyPayload: payloadColppy ? (JSON.parse(JSON.stringify(payloadColppy)) as Prisma.InputJsonValue) : Prisma.JsonNull,
                 }
@@ -697,7 +703,7 @@ export async function POST(
       entity: 'QUOTE',
       entityId: quote.id,
       entityRef: quote.quoteNumber,
-      description: `Envió cotización ${quote.quoteNumber} a Colppy (${action}). ${result.remitoNumber ? `Remito: ${result.remitoNumber}` : ''} ${result.facturaNumber ? `Factura: ${result.facturaNumber}` : ''}`.trim(),
+      description: `${sinColppy ? 'Facturó cotización' : 'Envió cotización'} ${quote.quoteNumber}${sinColppy ? '' : ' a Colppy'} (${action}). ${result.remitoNumber ? `Remito: ${result.remitoNumber}` : ''} ${result.facturaNumber ? `Factura: ${result.facturaNumber}` : ''}`.trim(),
     });
 
     // 13b. Re-sync de stock asíncrono (fire-and-forget) SOLO para los productos
@@ -730,6 +736,8 @@ export async function POST(
       message: emisionArca
         ? colppyPendiente
           ? `Factura ${emisionArca.numeroFormateado} emitida (CAE ${emisionArca.cae}). ATENCIÓN: no se pudo registrar en Colppy, reintentar desde la factura.`
+          : sinColppy
+            ? `Factura ${emisionArca.numeroFormateado} emitida (CAE ${emisionArca.cae})`
           : result.colppyBorradorFce
             ? `Factura de Crédito MiPyME ${emisionArca.numeroFormateado} emitida (CAE ${emisionArca.cae}). En Colppy quedó como BORRADOR: abrilo, verificá que esté tildada "Factura de crédito electrónica MiPyME (FCE)" y el N° ${emisionArca.numeroFormateado}, y aprobalo.`
             : `Factura ${emisionArca.numeroFormateado} emitida (CAE ${emisionArca.cae}) y registrada en Colppy`
@@ -744,6 +752,7 @@ export async function POST(
       caeVencimiento: emisionArca?.caeVencimiento?.toISOString(),
       colppyPendiente,
       colppyBorradorFce: !!result.colppyBorradorFce,
+      colppyRegistro: colppyRegistroActivo(),
       pdfUrl: invoiceIdCreado && emisionArca ? `/api/facturas/${invoiceIdCreado}/pdf` : undefined,
       exchangeRateUsed: currentExchangeRate,
       exchangeRateDate: exchangeRateDate?.toISOString() || null,

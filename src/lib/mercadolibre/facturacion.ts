@@ -21,6 +21,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { sendQuoteToColppy } from '@/lib/colppy'
+import { COLPPY_SYNC_NO_APLICA } from '@/lib/colppy-registro'
 import { syncStockForSkusFireAndForget } from '@/lib/colppy-inventory'
 import { normalizeCuit, buildCuitWhereClause, esCuitValido, cuilsCandidatosDesdeDni } from '@/lib/cuit-utils'
 import { consultarPersona, PadronError, provincia as provinciaErp, type PersonaPadron } from '@/lib/arca/padron'
@@ -1360,6 +1361,9 @@ export async function facturarVentaMl(params: {
       throw new FacturacionMlError(`${prefix}: ${colppyResult.error}`, colppyResult.errorStage === 'arca' ? 422 : 500)
     }
     const emitida = emision!
+    // Registro en Colppy apagado (COLPPY_REGISTRO=0): emitida en ARCA, sin
+    // mandar nada a Colppy. No es un error ni queda pendiente.
+    const sinColppy = !!colppyResult.colppyOmitido
     const colppyPendiente = !colppyResult.success
     if (colppyPendiente) {
       logger.error('[ARCA_SIN_COLPPY] Venta ML emitida en ARCA pero el alta en Colppy falló', {
@@ -1398,7 +1402,7 @@ export async function facturarVentaMl(params: {
             balance: payload ? Number(payload.totalFactura) : sinPayload.total,
             issueDate: now,
             dueDate: now,
-            notes: `${referencia}. Emitida por el ERP (ARCA) el ${now.toLocaleString('es-AR')}. CAE ${emitida.cae}. ${colppyPendiente ? 'PENDIENTE de registrar en Colppy.' : colppyResult.colppyBorradorFce ? `Borrador FCE en Colppy (${colppyResult.facturaId}): tildar FCE MiPyME y aprobar.` : `Registrada en Colppy (${colppyResult.facturaId}).`}`,
+            notes: `${referencia}. Emitida por el ERP (ARCA) el ${now.toLocaleString('es-AR')}. CAE ${emitida.cae}. ${sinColppy ? '' : colppyPendiente ? 'PENDIENTE de registrar en Colppy.' : colppyResult.colppyBorradorFce ? `Borrador FCE en Colppy (${colppyResult.facturaId}): tildar FCE MiPyME y aprobar.` : `Registrada en Colppy (${colppyResult.facturaId}).`}`.trim(),
             afipStatus: 'APPROVED',
             paymentStatus: 'UNPAID',
             emitidaPor: 'ARCA',
@@ -1414,7 +1418,7 @@ export async function facturarVentaMl(params: {
             arcaObservaciones: emitida.observaciones.length
               ? emitida.observaciones.map((o) => `[${o.Code}] ${o.Msg}`).join(' · ')
               : null,
-            colppySyncStatus: colppyPendiente ? 'PENDIENTE' : colppyResult.colppyBorradorFce ? 'BORRADOR_FCE' : 'OK',
+            colppySyncStatus: sinColppy ? COLPPY_SYNC_NO_APLICA : colppyPendiente ? 'PENDIENTE' : colppyResult.colppyBorradorFce ? 'BORRADOR_FCE' : 'OK',
             colppySyncError: colppyPendiente ? (colppyResult.error || 'error desconocido').slice(0, 2000) : null,
             colppyPayload: payload ? (JSON.parse(JSON.stringify(payload)) as Prisma.InputJsonValue) : Prisma.JsonNull,
             items: {
@@ -1462,7 +1466,7 @@ export async function facturarVentaMl(params: {
 
     archivarFacturaEnSharePointBg(invoiceId)
     const mlUpload = await subirFacturaAMl(packId)
-    logger.info(`[ML Facturación] ${referencia} → ${invoiceNumber} CAE ${emitida.cae} (Colppy ${colppyPendiente ? 'PENDIENTE' : colppyResult.colppyBorradorFce ? 'BORRADOR_FCE' : 'OK'}, ML ${mlUpload.ok ? 'OK' : 'ERROR'})`)
+    logger.info(`[ML Facturación] ${referencia} → ${invoiceNumber} CAE ${emitida.cae} (Colppy ${sinColppy ? COLPPY_SYNC_NO_APLICA : colppyPendiente ? 'PENDIENTE' : colppyResult.colppyBorradorFce ? 'BORRADOR_FCE' : 'OK'}, ML ${mlUpload.ok ? 'OK' : 'ERROR'})`)
 
     return {
       clase: decision.clase,

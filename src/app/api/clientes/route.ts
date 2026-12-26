@@ -8,6 +8,7 @@ import { normalizeCuit, buildCuitWhereClause } from '@/lib/cuit-utils'
 import { z } from 'zod'
 import { logAudit } from '@/lib/audit'
 import { colppyEnsureCustomer } from '@/lib/colppy'
+import { colppyRegistroActivo } from '@/lib/colppy-registro'
 import { customerIdsPorCuit } from '@/lib/cuit-search'
 import { claveClienteExterior, esClienteExterior, etiquetaIdFiscal } from '@/lib/cliente-exterior'
 import { Prisma } from '@prisma/client'
@@ -229,10 +230,13 @@ export async function POST(request: NextRequest) {
 
     // Alta en Colppy (o vínculo si ya existía). Si falla, el cliente queda
     // creado en el ERP y se da de alta en Colppy con la primera factura.
-    let colppy: { ok: boolean; creado?: boolean; idCliente?: string; error?: string; omitido?: 'exterior' } = { ok: false }
+    let colppy: { ok: boolean; creado?: boolean; idCliente?: string; error?: string; omitido?: 'exterior' | 'apagado' } = { ok: false }
     if (exterior) {
       // Clientes del exterior: solo en el ERP (la Factura E se carga a mano en Colppy)
       colppy = { ok: false, omitido: 'exterior' }
+    } else if (!colppyRegistroActivo()) {
+      // Registro en Colppy apagado (COLPPY_REGISTRO=0): el cliente vive solo en el ERP
+      colppy = { ok: false, omitido: 'apagado' }
     } else if (customer.cuit.replace(/\D/g, '').length === 11) {
       try {
         const r = await colppyEnsureCustomer(customer)

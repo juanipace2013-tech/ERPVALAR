@@ -10,6 +10,7 @@ import { auth } from '@/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
+import { colppyRegistroActivo } from '@/lib/colppy-registro'
 import { soportaPdfFactura } from '@/lib/facturacion/factura-pdf-data'
 import { esCbteExportacion } from '@/lib/arca/fex-params'
 
@@ -113,6 +114,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
           }
         : null,
       tieneColppyPayload: !!colppyPayload,
+      // false = registro en Colppy apagado (COLPPY_REGISTRO=0): sin "Reintentar" ni bloqueo de la NC
+      colppyRegistro: colppyRegistroActivo(),
       pdfUrl: inv.emitidaPor === 'ARCA' && inv.cae && soportaPdfFactura(inv.cbteTipo) ? `/api/facturas/${inv.id}/pdf` : null,
     })
   } catch (error) {

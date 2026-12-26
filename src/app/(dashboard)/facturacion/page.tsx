@@ -160,6 +160,8 @@ interface BoardCard {
   items: BoardItem[]
   column: 'ready' | 'partial' | 'pending'
   colppySyncedAt: string | null
+  /** false = registro en Colppy apagado: las etiquetas dicen "Facturado" */
+  colppyRegistro?: boolean
   colppyInvoiceId: string | null
   billingTargetDate: string | null
   billingNote: string | null
@@ -1501,7 +1503,7 @@ function QuoteCard({
           {quote.colppySyncedAt && (
             <div className="flex items-center gap-1 text-xs text-blue-600 bg-blue-50 rounded px-1.5 py-0.5 mt-1">
               <Send className="h-3 w-3" />
-              <span>Enviado a Colppy — {formatDateTime(quote.colppySyncedAt)}</span>
+              <span>{quote.colppyRegistro === false ? 'Facturado' : 'Enviado a Colppy'} — {formatDateTime(quote.colppySyncedAt)}</span>
             </div>
           )}
         </div>
@@ -1648,7 +1650,7 @@ function QuoteCard({
             {quote.column === 'ready' && allSentToColppy && (
               <Badge className="text-xs bg-blue-100 text-blue-800 hover:bg-blue-100">
                 <Send className="h-3 w-3 mr-1" />
-                Enviado a Colppy
+                {quote.colppyRegistro === false ? 'Facturado' : 'Enviado a Colppy'}
               </Badge>
             )}
 

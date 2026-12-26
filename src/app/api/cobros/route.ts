@@ -1,5 +1,6 @@
 /**
- * Recibos de cobro a clientes (se registran en Colppy). Ver
+ * Recibos de cobro a clientes (se registran en Colppy o, con MOTOR_CONTABLE=1,
+ * en el motor contable propio: src/lib/motor/cobros.ts). Ver
  * src/lib/cobros-colppy/registrar.ts y docs/DISENO-COBROS-COLPPY.md.
  *
  * GET  → últimos cobros (?customerId=, ?limit=)
@@ -18,6 +19,8 @@ import { requireRole, ROLES } from '@/lib/authz'
 import { logger } from '@/lib/logger'
 import { logAudit } from '@/lib/audit'
 import { CobroError, registrarCobro, validarPedidoCobro } from '@/lib/cobros-colppy/registrar'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { registrarCobroMotor } from '@/lib/motor/cobros'
 
 export const maxDuration = 300
 
@@ -106,8 +109,12 @@ export async function POST(req: NextRequest) {
   if (forbidden) return forbidden
 
   try {
-    const pedido = validarPedidoCobro(await req.json().catch(() => null))
-    const r = await registrarCobro(pedido, { id: session.user.id })
+    // MOTOR_CONTABLE=1: el recibo va al motor contable propio en vez de a Colppy
+    const conMotor = motorHabilitado()
+    const pedido = validarPedidoCobro(await req.json().catch(() => null), { idsTexto: conMotor })
+    const r = conMotor
+      ? await registrarCobroMotor(pedido, { id: session.user.id, email: session.user.email })
+      : await registrarCobro(pedido, { id: session.user.id })
     if (!r.repetida) {
       logAudit({
         userId: session.user.id,

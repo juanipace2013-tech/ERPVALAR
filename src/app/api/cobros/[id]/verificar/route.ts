@@ -8,6 +8,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole, ROLES } from '@/lib/authz'
 import { logger } from '@/lib/logger'
 import { CobroError, verificarCobro } from '@/lib/cobros-colppy/registrar'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { verificarCobroMotor } from '@/lib/motor/cobros'
 
 export const maxDuration = 120
 
@@ -19,7 +21,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
   const { id } = await params
   try {
-    return NextResponse.json(await verificarCobro(id))
+    return NextResponse.json(motorHabilitado() ? await verificarCobroMotor(id) : await verificarCobro(id))
   } catch (e) {
     if (e instanceof CobroError) return NextResponse.json({ error: e.message, codigo: e.codigo, ...e.extra }, { status: e.status })
     logger.error('[Cobros] Error verificando', { id, error: (e as Error).message })

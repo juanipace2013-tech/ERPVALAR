@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole, ROLES } from '@/lib/authz'
 import { logger } from '@/lib/logger'
 import { OrdenPagoError, verificarOrdenDePago } from '@/lib/pagos-proveedores/registrar'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { verificarOrdenDePagoMotor } from '@/lib/motor/pagos'
 
 export const maxDuration = 120
 
@@ -20,7 +22,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
   const { id } = await params
   try {
-    return NextResponse.json(await verificarOrdenDePago(id))
+    return NextResponse.json(motorHabilitado() ? await verificarOrdenDePagoMotor(id) : await verificarOrdenDePago(id))
   } catch (e) {
     if (e instanceof OrdenPagoError) return NextResponse.json({ error: e.message, codigo: e.codigo, ...e.extra }, { status: e.status })
     logger.error('[Pagos proveedores] Error verificando', { id, error: (e as Error).message })

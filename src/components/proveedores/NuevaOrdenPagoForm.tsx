@@ -769,7 +769,7 @@ export default function NuevaOrdenPagoForm({
                   <div>
                     <span className="text-muted-foreground">Retención de Ganancias: </span>
                     {regimen?.tipo === '78' ? (
-                      <span className="font-medium">régimen 78 (RG 830)</span>
+                      <span className="font-medium">régimen {regimen.codigo ?? '78'} (RG 830)</span>
                     ) : regimen?.tipo === 'NINGUNO' ? (
                       <span className="font-medium">no retiene</span>
                     ) : (

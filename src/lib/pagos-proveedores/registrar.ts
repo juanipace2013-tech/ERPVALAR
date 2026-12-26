@@ -84,7 +84,8 @@ async function proveedorErp(supplierId: string) {
   return { ...s, colppyId: s.colppyId }
 }
 
-export type RegimenProveedor = { tipo: '78' } | { tipo: 'NINGUNO' } | { tipo: 'NO_SOPORTADO'; codigo: string }
+/** `codigo`: solo con el motor contable, cuando el régimen RG 830 no es el 78 (p. ej. 30, alquileres) */
+export type RegimenProveedor = { tipo: '78'; codigo?: string } | { tipo: 'NINGUNO' } | { tipo: 'NO_SOPORTADO'; codigo: string }
 
 export function regimenDe(p: ProveedorColppy): RegimenProveedor {
   const c = p.idRetGanancias.trim()
@@ -309,7 +310,9 @@ export async function previsualizarOrdenDePago(p: Omit<PedidoOrdenPago, 'idempot
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function validarPedidoOrdenPago(body: unknown, opts: { requiereClave: boolean }): PedidoOrdenPago {
+/** `idsTexto`: con el motor contable los ids de factura son texto (no el número de Colppy). */
+export function validarPedidoOrdenPago(body: unknown, opts: { requiereClave: boolean; idsTexto?: boolean }): PedidoOrdenPago {
+  const idOk = (k: string) => (opts.idsTexto ? k.length > 0 && k.length <= 120 : /^\d+$/.test(k))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- body JSON sin tipar, se valida campo por campo
   const b = (body ?? {}) as Record<string, any>
   const errores: string[] = []
@@ -320,7 +323,7 @@ export function validarPedidoOrdenPago(body: unknown, opts: { requiereClave: boo
   else {
     for (const [k, v] of Object.entries(b.pagos)) {
       const n = Number(v)
-      if (!/^\d+$/.test(k) || !Number.isFinite(n) || n < 0) errores.push(`Importe inválido para la factura ${k}`)
+      if (!idOk(k) || !Number.isFinite(n) || n < 0) errores.push(`Importe inválido para la factura ${k}`)
       else if (n > 0) pagos[k] = n
     }
   }
@@ -366,7 +369,7 @@ export function validarPedidoOrdenPago(body: unknown, opts: { requiereClave: boo
  * mismo banco ya está en otra orden del ERP que no terminó en error. (Colppy
  * valida el número con un PHP interno del front que la API no expone.)
  */
-async function chequesNoUsados(medios: Array<MedioPago>, ordenId: string): Promise<void> {
+export async function chequesNoUsados(medios: Array<MedioPago>, ordenId: string): Promise<void> {
   for (const m of medios) {
     if (m.medio !== 'Echeqs' || !m.cheque) continue
     const numero = normalizarNroCheque(m.cheque.numero)
@@ -387,7 +390,7 @@ async function chequesNoUsados(medios: Array<MedioPago>, ordenId: string): Promi
 
 /** Un alta a la vez: el número de OP se pide justo antes y no se puede compartir */
 let cola: Promise<unknown> = Promise.resolve()
-function enExclusiva<T>(fn: () => Promise<T>): Promise<T> {
+export function enExclusiva<T>(fn: () => Promise<T>): Promise<T> {
   const r = cola.then(fn, fn)
   cola = r.catch(() => undefined)
   return r
@@ -403,7 +406,7 @@ export interface ResultadoOrdenPago {
   repetida: boolean
 }
 
-function resultado(o: { id: string; status: string; paymentNumber: string | null; colppyPaymentId: string | null; totalPaid: Prisma.Decimal | number; lastError: string | null }, repetida: boolean): ResultadoOrdenPago {
+export function resultado(o: { id: string; status: string; paymentNumber: string | null; colppyPaymentId: string | null; totalPaid: Prisma.Decimal | number; lastError: string | null }, repetida: boolean): ResultadoOrdenPago {
   return {
     id: o.id,
     estado: o.status as ResultadoOrdenPago['estado'],
@@ -416,7 +419,7 @@ function resultado(o: { id: string; status: string; paymentNumber: string | null
 }
 
 /** Toma la orden de esta clave para registrarla, o devuelve la que ya existe */
-async function tomarOrden(p: PedidoOrdenPago, userId: string, colppySupplierId: string, fecha: string): Promise<{ id: string } | ResultadoOrdenPago> {
+export async function tomarOrden(p: PedidoOrdenPago, userId: string, colppySupplierId: string, fecha: string): Promise<{ id: string } | ResultadoOrdenPago> {
   const existente = await prisma.supplierPaymentOrder.findUnique({ where: { idempotencyKey: p.idempotencyKey } })
   if (existente) {
     if (existente.supplierId !== p.supplierId) throw new OrdenPagoError('La clave del pedido ya se usó para otro proveedor', 'CLAVE_USADA', 409)
@@ -481,7 +484,7 @@ async function tomarOrden(p: PedidoOrdenPago, userId: string, colppySupplierId: 
   }
 }
 
-async function marcarError(id: string, error: string) {
+export async function marcarError(id: string, error: string) {
   await prisma.supplierPaymentOrder.update({ where: { id }, data: { status: 'ERROR', lastError: error.slice(0, 4000) } })
 }
 
@@ -491,7 +494,7 @@ async function marcarError(id: string, error: string) {
  * con su factura del ERP en la misma transacción que baja el saldo, y una ya
  * marcada no se vuelve a aplicar. Nunca lanza.
  */
-async function aplicarEnFacturasErp(orderId: string) {
+export async function aplicarEnFacturasErp(orderId: string) {
   try {
     const orden = await prisma.supplierPaymentOrder.findUnique({ where: { id: orderId }, select: { supplierId: true, status: true } })
     if (!orden || orden.status !== 'REGISTRADA') return

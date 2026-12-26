@@ -150,7 +150,11 @@ export interface PedidoCobro {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function validarPedidoCobro(body: unknown): PedidoCobro {
+/**
+ * `idsTexto`: con el motor contable los ids de comprobante son texto (no el número de Colppy).
+ */
+export function validarPedidoCobro(body: unknown, opts: { idsTexto?: boolean } = {}): PedidoCobro {
+  const idOk = (k: string) => (opts.idsTexto ? k.length > 0 && k.length <= 120 : /^\d+$/.test(k))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- body JSON sin tipar, se valida campo por campo
   const b = (body ?? {}) as Record<string, any>
   const errores: string[] = []
@@ -161,7 +165,7 @@ export function validarPedidoCobro(body: unknown): PedidoCobro {
   else {
     for (const [k, v] of Object.entries(b.cobros)) {
       const n = Number(v)
-      if (!/^\d+$/.test(k) || !Number.isFinite(n) || n < 0) errores.push(`Importe inválido para el comprobante ${k}`)
+      if (!idOk(k) || !Number.isFinite(n) || n < 0) errores.push(`Importe inválido para el comprobante ${k}`)
       else if (n > 0) cobros[k] = r2(n)
     }
     if (!Object.keys(cobros).length) errores.push('Elegí al menos un comprobante')
@@ -172,7 +176,7 @@ export function validarPedidoCobro(body: unknown): PedidoCobro {
     else
       for (const [k, v] of Object.entries(b.tcCobro)) {
         const n = Number(v)
-        if (!/^\d+$/.test(k) || !Number.isFinite(n) || n <= 0) errores.push(`Tipo de cambio inválido para el comprobante ${k}`)
+        if (!idOk(k) || !Number.isFinite(n) || n <= 0) errores.push(`Tipo de cambio inválido para el comprobante ${k}`)
         else if (k in cobros) tcCobro[k] = Math.round(n * 10000) / 10000
       }
   }
@@ -226,7 +230,7 @@ export function validarPedidoCobro(body: unknown): PedidoCobro {
 
 /** Un alta a la vez: el número de recibo se pide justo antes y no se puede compartir */
 let cola: Promise<unknown> = Promise.resolve()
-function enExclusiva<T>(fn: () => Promise<T>): Promise<T> {
+export function enExclusiva<T>(fn: () => Promise<T>): Promise<T> {
   const r = cola.then(fn, fn)
   cola = r.catch(() => undefined)
   return r
@@ -244,7 +248,7 @@ export interface ResultadoCobro {
 
 type FilaCobro = { id: string; status: string; receiptNumber: string | null; colppyCobroId: string | null; totalCollected: Prisma.Decimal | number; lastError: string | null }
 
-function resultado(o: FilaCobro, repetida: boolean): ResultadoCobro {
+export function resultado(o: FilaCobro, repetida: boolean): ResultadoCobro {
   return {
     id: o.id,
     estado: o.status as ResultadoCobro['estado'],
@@ -257,7 +261,7 @@ function resultado(o: FilaCobro, repetida: boolean): ResultadoCobro {
 }
 
 /** Toma el cobro de esta clave para registrarlo, o devuelve el que ya existe */
-async function tomarCobro(p: PedidoCobro, userId: string, colppyCustomerId: string, fecha: string): Promise<{ id: string } | ResultadoCobro> {
+export async function tomarCobro(p: PedidoCobro, userId: string, colppyCustomerId: string, fecha: string): Promise<{ id: string } | ResultadoCobro> {
   const existente = await prisma.customerCollection.findUnique({ where: { idempotencyKey: p.idempotencyKey } })
   if (existente) {
     if (existente.customerId !== p.customerId) throw new CobroError('La clave del pedido ya se usó para otro cliente', 'CLAVE_USADA', 409)

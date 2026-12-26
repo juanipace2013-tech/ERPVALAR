@@ -10,6 +10,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole, ROLES } from '@/lib/authz'
 import { logger } from '@/lib/logger'
 import { OrdenPagoError, previsualizarOrdenDePago, validarPedidoOrdenPago } from '@/lib/pagos-proveedores/registrar'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { previsualizarOrdenDePagoMotor } from '@/lib/motor/pagos'
 
 export const maxDuration = 120
 
@@ -20,8 +22,9 @@ export async function POST(req: NextRequest) {
   if (forbidden) return forbidden
 
   try {
-    const pedido = validarPedidoOrdenPago(await req.json().catch(() => null), { requiereClave: false })
-    return NextResponse.json(await previsualizarOrdenDePago(pedido))
+    const conMotor = motorHabilitado()
+    const pedido = validarPedidoOrdenPago(await req.json().catch(() => null), { requiereClave: false, idsTexto: conMotor })
+    return NextResponse.json(conMotor ? await previsualizarOrdenDePagoMotor(pedido, session.user.email || undefined) : await previsualizarOrdenDePago(pedido))
   } catch (e) {
     if (e instanceof OrdenPagoError) return NextResponse.json({ error: e.message, codigo: e.codigo, ...e.extra }, { status: e.status })
     logger.error('[Pagos proveedores] Error en vista previa', { error: (e as Error).message })

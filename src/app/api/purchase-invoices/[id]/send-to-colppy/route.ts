@@ -15,6 +15,8 @@ import {
 } from '@/lib/colppy'
 import { resolveJurisdiccionIIBB } from '@/lib/jurisdicciones-iibb'
 import { reviewReasonLabel } from '@/lib/review-reasons'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { enviarCompraAlMotor, EnvioCompraError } from '@/lib/motor/compras'
 
 // Valores válidos de condición de pago en Colppy
 const COLPPY_PAYMENT_TERMS = [
@@ -93,6 +95,16 @@ export async function POST(
     if (forbidden) return forbidden
 
     const { id } = await params
+
+    // MOTOR_CONTABLE=1: la compra se registra en el motor contable propio, no en Colppy
+    if (motorHabilitado()) {
+      try {
+        return NextResponse.json(await enviarCompraAlMotor(id, { email: session.user.email }))
+      } catch (e) {
+        if (e instanceof EnvioCompraError) return NextResponse.json({ error: e.message, ...e.extra }, { status: e.status })
+        throw e
+      }
+    }
 
     // 1. Obtener la factura del ERP con todos sus datos
     const invoice = await prisma.purchaseInvoice.findUnique({

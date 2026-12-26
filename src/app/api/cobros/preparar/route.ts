@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole, ROLES } from '@/lib/authz'
 import { logger } from '@/lib/logger'
 import { CobroError, prepararCobro } from '@/lib/cobros-colppy/registrar'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { prepararCobroMotor } from '@/lib/motor/cobros'
 
 export const maxDuration = 120
 
@@ -21,7 +23,7 @@ export async function GET(req: NextRequest) {
   const customerId = req.nextUrl.searchParams.get('customerId') || ''
   if (!customerId) return NextResponse.json({ error: 'Falta el cliente', codigo: 'PEDIDO_INVALIDO' }, { status: 400 })
   try {
-    return NextResponse.json(await prepararCobro(customerId))
+    return NextResponse.json(motorHabilitado() ? await prepararCobroMotor(customerId, session.user.email || undefined) : await prepararCobro(customerId))
   } catch (e) {
     if (e instanceof CobroError) return NextResponse.json({ error: e.message, codigo: e.codigo, ...e.extra }, { status: e.status })
     logger.error('[Cobros] Error preparando', { customerId, error: (e as Error).message })

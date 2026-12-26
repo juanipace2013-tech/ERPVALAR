@@ -171,3 +171,104 @@ export function idTerceroMotor(tipo: 'CLIENTE' | 'PROVEEDOR', cuit: string): str
   if (digitos.length !== 11) throw new MotorError(`CUIT inválido para el motor contable: ${cuit}`, 422)
   return `${tipo === 'CLIENTE' ? 'C' : 'P'}-${digitos}`
 }
+
+// ── Agregado para cobros, pagos y compras (26/12/2026) ──────────────────────
+
+/** POST de consulta o de alta idempotente (no es /api/stage). Lanza MotorError si no responde bien. */
+export async function motorPost<T>(path: string, body: unknown, actor?: string): Promise<T> {
+  let r: Response
+  try {
+    r = await pedir(path, { method: 'POST', body, actor })
+  } catch (e) {
+    throw new MotorError(`El motor contable no responde: ${(e as Error).message}`, 502)
+  }
+  const d = await r.json().catch(() => null)
+  if (!r.ok) throw new MotorError((d as { error?: string } | null)?.error || `El motor contable respondió ${r.status}`, r.status)
+  return d as T
+}
+
+/**
+ * Asegura la ficha del tercero (id estable por CUIT). Es idempotente: si ya
+ * existe devuelve la misma sin tocarla.
+ */
+export async function motorAsegurarTercero(
+  t: { id: string; kind: 'CUSTOMER' | 'SUPPLIER'; name: string; tax_id?: string },
+  actor?: string
+): Promise<{ id: string; existing: boolean }> {
+  const r = await motorPost<{ ok: boolean; id: string; existing?: boolean }>('/api/party', { ...t, name: t.name.trim().slice(0, 120) || t.id }, actor)
+  return { id: r.id, existing: !!r.existing }
+}
+
+export interface FichaMotor {
+  id: string
+  kind: 'CUSTOMER' | 'SUPPLIER' | 'GENERAL'
+  name: string
+  tax_id: string
+  details: Record<string, unknown> | null
+  defaults: { expense_account: string; vat: string; retention_regime: string; payment_days: number | null; bank: string; cbu: string } | null
+}
+
+/** Ficha de un tercero; null si no existe */
+export async function motorFicha(id: string): Promise<FichaMotor | null> {
+  try {
+    return await motorGet<FichaMotor>(`/api/party?id=${encodeURIComponent(id)}`)
+  } catch (e) {
+    if (e instanceof MotorError && e.status === 404) return null
+    throw e
+  }
+}
+
+export interface ChequeraMotor {
+  id: string
+  /** Id del banco (bank_accounts) */
+  bank: string
+  bank_name: string
+  kind: 'ECHEQ' | 'FISICA'
+  prefix: string
+  next: number
+  to: number
+  remaining: number
+  active: boolean
+}
+export const motorChequeras = () => motorGet<ChequeraMotor[]>('/api/checkbooks')
+
+export interface EstadoOperacionMotor {
+  id: string
+  kind: string
+  status: 'DRAFT' | 'CONFIRMED' | 'CANCELLED'
+  number?: string
+  date: string | null
+  party: string | null
+  reversedBy?: string
+  reversedOn?: string
+}
+
+/** Estado de una operación por su id; null si el motor no la tiene */
+export async function motorOperacion(id: string): Promise<EstadoOperacionMotor | null> {
+  try {
+    return await motorGet<EstadoOperacionMotor>(`/api/operation?id=${encodeURIComponent(id)}`)
+  } catch (e) {
+    if (e instanceof MotorError && e.status === 404) return null
+    throw e
+  }
+}
+
+/** Sugerencia de retención de Ganancias RG 830 (importes en centavos) */
+export interface SugerenciaRetGanancias {
+  /** "78 - Enajenación de bienes muebles..." */
+  regime: string
+  regimeCode: string
+  minimum: number
+  /** Alícuota en centésimas de punto (200 = 2 %) */
+  rate: number
+  currentBase: number
+  priorBase: number
+  priorRetained: number
+  accumulatedBase: number
+  suggested: number
+  schedule: Array<{ source: string; date: string; document: string; base: number; accumulated: number; toRetain: number }>
+  warnings: string[]
+}
+
+export const motorRetGanancias = (body: { party: string; date: string; applications: Array<{ document: string; amount: number }>; regime: string }) =>
+  motorPost<SugerenciaRetGanancias>('/api/ret-gcias', body)

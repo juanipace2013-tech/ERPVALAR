@@ -20,6 +20,8 @@ import { requireRole, ROLES } from '@/lib/authz'
 import { logger } from '@/lib/logger'
 import { logAudit } from '@/lib/audit'
 import { OrdenPagoError, registrarOrdenDePago, validarPedidoOrdenPago } from '@/lib/pagos-proveedores/registrar'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { registrarOrdenDePagoMotor } from '@/lib/motor/pagos'
 
 export const maxDuration = 300
 
@@ -68,8 +70,12 @@ export async function POST(req: NextRequest) {
   if (forbidden) return forbidden
 
   try {
-    const pedido = validarPedidoOrdenPago(await req.json().catch(() => null), { requiereClave: true })
-    const r = await registrarOrdenDePago(pedido, { id: session.user.id })
+    // MOTOR_CONTABLE=1: la orden va al motor contable propio en vez de a Colppy
+    const conMotor = motorHabilitado()
+    const pedido = validarPedidoOrdenPago(await req.json().catch(() => null), { requiereClave: true, idsTexto: conMotor })
+    const r = conMotor
+      ? await registrarOrdenDePagoMotor(pedido, { id: session.user.id, email: session.user.email })
+      : await registrarOrdenDePago(pedido, { id: session.user.id })
     if (!r.repetida) {
       logAudit({
         userId: session.user.id,

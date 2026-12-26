@@ -17,6 +17,7 @@ import TabFacturasAdeudadas from './TabFacturasAdeudadas'
 import TabComercial from './TabComercial'
 import TabAnalisisBCRA from './TabAnalisisBCRA'
 import { esClienteExterior } from '@/lib/cliente-exterior'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 interface ColppyCustomer {
   id: string
@@ -70,7 +71,9 @@ export default function ClienteDetailTabs({ colppyCustomer, cuit, onCustomerUpda
   const colppyId = colppyCustomer.colppyId || ''
   // Cliente del exterior: sin análisis BCRA (no tiene CUIT argentino)
   const exterior = esClienteExterior(colppyCustomer)
-  const hasColppy = !!colppyId
+  // Motor contable propio: la cuenta sale del motor por CUIT, no hace falta el vínculo con Colppy
+  const motor = useMotorContable()
+  const hasColppy = !!colppyId || (motor && (!!colppyCustomer.erpId || cuit.replace(/\D/g, '').length === 11))
 
   return (
     <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
@@ -110,7 +113,7 @@ export default function ClienteDetailTabs({ colppyCustomer, cuit, onCustomerUpda
         <TabsContent value="facturas" className="mt-0">
           {activatedTabs.has('facturas') && (
             hasColppy ? (
-              <TabFacturasAdeudadas colppyId={colppyId} customerId={colppyCustomer.erpId} nombre={colppyCustomer.businessName || colppyCustomer.name} />
+              <TabFacturasAdeudadas colppyId={colppyId} customerId={colppyCustomer.erpId} cuit={cuit} nombre={colppyCustomer.businessName || colppyCustomer.name} />
             ) : (
               <div className="flex flex-col items-center justify-center py-12 text-gray-500">
                 <AlertCircle className="h-8 w-8 mb-2 text-gray-400" />
@@ -124,7 +127,7 @@ export default function ClienteDetailTabs({ colppyCustomer, cuit, onCustomerUpda
         <TabsContent value="cc" className="mt-0">
           {activatedTabs.has('cc') && (
             hasColppy ? (
-              <TabCuentaCorriente colppyId={colppyId} saldoInicial={colppyCustomer.saldo} />
+              <TabCuentaCorriente colppyId={colppyId} customerId={colppyCustomer.erpId} cuit={cuit} saldoInicial={colppyCustomer.saldo} />
             ) : (
               <div className="flex flex-col items-center justify-center py-12 text-gray-500">
                 <AlertCircle className="h-8 w-8 mb-2 text-gray-400" />

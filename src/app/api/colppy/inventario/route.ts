@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({
           found: true,
           stock: item.disponibilidad,
-          colppyItemId: item.colppyItemId,
+          colppyItemId: item.colppyItemId || null,
           codigo: item.codigo,
           descripcion: item.descripcion,
         })
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
           items[s] = {
             found: true,
             stock: item.disponibilidad,
-            colppyItemId: item.colppyItemId,
+            colppyItemId: item.colppyItemId || null,
             descripcion: item.descripcion,
           }
         } else {

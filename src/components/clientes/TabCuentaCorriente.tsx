@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/table'
 import { Loader2, RefreshCw, AlertCircle } from 'lucide-react'
 import { formatNumber, formatDateAR } from '@/lib/utils'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 interface CCMovimiento {
   fecha: string
@@ -26,10 +27,14 @@ interface CCMovimiento {
 
 interface Props {
   colppyId: string
+  /** Id del cliente en el ERP y CUIT: con el motor contable la cuenta se busca por CUIT */
+  customerId?: string
+  cuit?: string
   saldoInicial?: number
 }
 
-export default function TabCuentaCorriente({ colppyId, saldoInicial }: Props) {
+export default function TabCuentaCorriente({ colppyId, customerId, cuit, saldoInicial }: Props) {
+  const motor = useMotorContable()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [movimientos, setMovimientos] = useState<CCMovimiento[]>([])
@@ -41,7 +46,9 @@ export default function TabCuentaCorriente({ colppyId, saldoInicial }: Props) {
     setLoading(true)
     setError('')
     try {
-      const res = await fetch(`/api/colppy/cuenta-corriente?idCliente=${colppyId}`)
+      // Con el motor contable el servidor busca al cliente por su ficha del ERP / CUIT
+      const extra = motor ? `&customerId=${encodeURIComponent(customerId || '')}&cuit=${encodeURIComponent(cuit || '')}` : ''
+      const res = await fetch(`/api/colppy/cuenta-corriente?idCliente=${colppyId}${extra}`)
       if (!res.ok) throw new Error('Error al cargar cuenta corriente')
       const data = await res.json()
       setMovimientos(data.movimientos || [])
@@ -53,7 +60,7 @@ export default function TabCuentaCorriente({ colppyId, saldoInicial }: Props) {
     } finally {
       setLoading(false)
     }
-  }, [colppyId, saldoInicial])
+  }, [colppyId, saldoInicial, motor, customerId, cuit])
 
   useEffect(() => {
     fetchCC()

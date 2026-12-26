@@ -21,6 +21,7 @@ import { formatCurrency } from '@/lib/utils'
 import type { ImpagaParaPantalla } from '@/lib/pagos-proveedores/registrar'
 import NuevaOrdenPagoForm from './NuevaOrdenPagoForm'
 import NuevaFacturaCompraForm from './NuevaFacturaCompraForm'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 // ── Tipos ───────────────────────────────────────────────────────────────────
 
@@ -120,6 +121,8 @@ export default function ProveedorPanel({
   /** Saldo en vivo de Colppy (Σ adeudadas): la lista lo muestra en vez del del último sync diario */
   onSaldoColppy?: (supplierId: string, saldo: number) => void
 }) {
+  // De dónde salen lo adeudado y el saldo: Colppy (default) o el motor contable propio
+  const fuente = useMotorContable() ? 'el motor contable' : 'Colppy'
   const [tab, setTab] = useState('adeudadas')
   const [adeudadas, setAdeudadas] = useState<Carga<{ colppyId: string; impagas: ImpagaParaPantalla[]; saldo: number }>>({ estado: 'cargando' })
   const [pagos, setPagos] = useState<Carga<{ ordenes: OrdenDelProveedor[] }>>({ estado: 'cargando' })
@@ -281,7 +284,7 @@ export default function ProveedorPanel({
             </Link>
           </div>
           <div className="text-right">
-            <p className="text-xs text-muted-foreground">Saldo según Colppy</p>
+            <p className="text-xs text-muted-foreground">Saldo según {fuente}</p>
             {saldoColppy !== null ? (
               <p className="font-mono text-2xl font-bold">{formatCurrency(saldoColppy)}</p>
             ) : adeudadas.estado === 'cargando' ? (
@@ -318,10 +321,10 @@ export default function ProveedorPanel({
               <span className="text-muted-foreground">
                 {adeudadas.estado === 'ok'
                   ? filas.length === 0
-                    ? 'No le debemos nada en Colppy.'
-                    : `${filas.length} comprobante${filas.length === 1 ? '' : 's'} · en vivo de Colppy`
+                    ? `No le debemos nada en ${fuente}.`
+                    : `${filas.length} comprobante${filas.length === 1 ? '' : 's'} · en vivo de ${fuente}`
                   : adeudadas.estado === 'cargando'
-                    ? 'Leyendo Colppy…'
+                    ? `Leyendo ${fuente}…`
                     : ''}
               </span>
               <Button variant="ghost" size="sm" onClick={cargarAdeudadas} disabled={adeudadas.estado === 'cargando'}>
@@ -344,7 +347,7 @@ export default function ProveedorPanel({
                     ? 'Sin permisos para ver las facturas adeudadas'
                     : sinColppy
                       ? 'Este proveedor no está vinculado a Colppy'
-                      : 'No se pudieron leer las facturas de Colppy'}
+                      : `No se pudieron leer las facturas de ${fuente}`}
                 </p>
                 <p className="mt-1 pl-6">{adeudadas.mensaje}</p>
               </div>

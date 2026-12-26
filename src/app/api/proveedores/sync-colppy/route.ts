@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { colppyLogin, colppyLogout, getColppyConfig, md5Hash, callColppyAPI, ColppySession, colppySleep, COLPPY_PAGE_THROTTLE_MS } from '@/lib/colppy'
 import { logger } from '@/lib/logger'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { sincronizarSaldosProveedoresDesdeMotor } from '@/lib/motor/sincronizar'
 
 export const maxDuration = 120 // 2 minutos para sincronizar proveedores
 
@@ -257,6 +259,13 @@ async function runSyncProveedores(): Promise<SyncProveedoresResult> {
     }
 }
 
+/** Modo motor: Supplier.balance ← motor contable, con la forma de resultado del sync de siempre */
+async function runSaldosDesdeMotor(): Promise<SyncProveedoresResult> {
+  const startTime = Date.now()
+  const r = await sincronizarSaldosProveedoresDesdeMotor()
+  return { total: r.enMotor, creados: 0, actualizados: r.actualizados, omitidos: 0, errores: [], totalErrores: r.errores, tiempoMs: Date.now() - startTime }
+}
+
 /**
  * POST /api/proveedores/sync-colppy
  * Inicia la sincronización en background y responde inmediatamente
@@ -286,8 +295,10 @@ export async function POST(req: Request) {
 
     syncStatus = { running: true, startedAt: Date.now(), result: null, error: null }
 
-    // Disparar sync en background (sin await)
-    runSyncProveedores()
+    // Disparar sync en background (sin await).
+    // Motor contable propio (MOTOR_CONTABLE=1): no se va a Colppy; solo se
+    // refrescan los saldos desde el motor (los proveedores nuevos se cargan en el ERP).
+    ;(motorHabilitado() ? runSaldosDesdeMotor() : runSyncProveedores())
       .then((result) => {
         syncStatus = { running: false, startedAt: null, result, error: null }
         ultimoSyncOk = Date.now()

@@ -20,6 +20,8 @@ import { auth } from '@/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import * as crypto from 'crypto';
 import { callColppyAPI } from '@/lib/colppy';
+import { motorHabilitado } from '@/lib/motor/cliente';
+import { cuentaCorrienteClienteMotor, TerceroMotorError } from '@/lib/motor/pantallas';
 
 const COLPPY_USER = process.env.COLPPY_USER || '';
 const COLPPY_PASSWORD = process.env.COLPPY_PASSWORD || '';
@@ -203,6 +205,23 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const idCliente = searchParams.get('idCliente');
+
+    // Motor contable propio (MOTOR_CONTABLE=1): un renglón con el saldo al
+    // corte y todo lo posterior (NC resta, ND suma). No se llama a Colppy.
+    if (motorHabilitado()) {
+      try {
+        const cc = await cuentaCorrienteClienteMotor({
+          customerId: searchParams.get('customerId'),
+          colppyId: idCliente,
+          cuit: searchParams.get('cuit'),
+        });
+        return NextResponse.json({ ...cc, cached: false, origen: 'motor' });
+      } catch (e) {
+        const status = e instanceof TerceroMotorError ? e.status : 502;
+        logger.error('[Motor] Error leyendo cuenta corriente:', e);
+        return NextResponse.json({ error: (e as Error).message || 'Error al leer el motor contable', saldo: 0, movimientos: [] }, { status });
+      }
+    }
 
     if (!idCliente) {
       return NextResponse.json(

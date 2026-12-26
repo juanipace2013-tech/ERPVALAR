@@ -13,6 +13,7 @@
 import { prisma } from '@/lib/prisma'
 import { syncColppyFacturas } from '@/lib/facturacion/sync-colppy'
 import { abrirYSincronizar } from '@/lib/comisiones/liquidacion'
+import { motorHabilitado } from '@/lib/motor/cliente'
 
 const DIAS_DEFAULT = 40
 
@@ -21,7 +22,14 @@ async function main() {
   const hasta = new Date()
   const desde = new Date(hasta.getTime() - dias * 24 * 60 * 60 * 1000)
 
-  console.log(`\n===== ${hasta.toISOString()} — sync diario Colppy (últimos ${dias} días) =====`)
+  // Motor contable propio (MOTOR_CONTABLE=1): syncColppyFacturas NO va a Colppy;
+  // solo trae del motor el estado de cobro de las facturas. Las liquidaciones
+  // de comisiones abiertas se refrescan igual.
+  console.log(
+    motorHabilitado()
+      ? `\n===== ${hasta.toISOString()} — sync diario: estado de cobro desde el motor contable (sin Colppy) =====`
+      : `\n===== ${hasta.toISOString()} — sync diario Colppy (últimos ${dias} días) =====`
+  )
 
   const resumen = await syncColppyFacturas(desde, hasta)
   console.log(

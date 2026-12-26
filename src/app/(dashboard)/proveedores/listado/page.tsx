@@ -36,6 +36,7 @@ import {
 import { toast } from 'sonner'
 import { formatCurrency } from '@/lib/utils'
 import ProveedorPanel, { type ProveedorDelListado } from '@/components/proveedores/ProveedorPanel'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 type Supplier = ProveedorDelListado
 
@@ -74,6 +75,8 @@ function ProveedoresGestion() {
   const [saldosVivos, setSaldosVivos] = useState<Record<string, number>>({})
   const anotarSaldoVivo = useCallback((id: string, saldo: number) => setSaldosVivos((m) => (m[id] === saldo ? m : { ...m, [id]: saldo })), [])
   const panelRef = useRef<HTMLDivElement>(null)
+  // Motor contable propio: el botón de sync trae saldos del motor, no de Colppy (lo decide el servidor)
+  const motor = useMotorContable()
 
   /**
    * Trae de Colppy proveedores nuevos y saldos. `auto` = al abrir el listado:
@@ -82,7 +85,7 @@ function ProveedoresGestion() {
   const handleSyncColppy = async (auto = false) => {
     try {
       setSyncing(true)
-      if (!auto) toast.info('Trayendo proveedores y saldos de Colppy...')
+      if (!auto) toast.info(motor ? 'Trayendo saldos del motor contable...' : 'Trayendo proveedores y saldos de Colppy...')
 
       // El sync corre en background en el server: el POST responde al instante
       // y acá se hace polling del estado hasta que termine.
@@ -311,7 +314,7 @@ function ProveedoresGestion() {
             variant="outline"
             onClick={() => handleSyncColppy()}
             disabled={syncing}
-            title="Trae de Colppy los proveedores nuevos y los saldos (se hace solo al abrir, cada 10 minutos)"
+            title={motor ? 'Trae los saldos del motor contable (se hace solo al abrir, cada 10 minutos)' : 'Trae de Colppy los proveedores nuevos y los saldos (se hace solo al abrir, cada 10 minutos)'}
             className="border-purple-600 text-purple-600 hover:bg-purple-50"
           >
             {syncing ? (
@@ -319,7 +322,7 @@ function ProveedoresGestion() {
             ) : (
               <CloudDownload className="h-4 w-4 mr-2" />
             )}
-            {syncing ? 'Trayendo de Colppy...' : 'Traer de Colppy'}
+            {motor ? (syncing ? 'Actualizando saldos...' : 'Actualizar saldos') : syncing ? 'Trayendo de Colppy...' : 'Traer de Colppy'}
           </Button>
           <Button variant="outline" onClick={fetchSuppliers}>
             <RefreshCw className="h-4 w-4 mr-2" />

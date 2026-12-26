@@ -29,6 +29,8 @@ import { logger } from '@/lib/logger'
 import { vincularEnvioColppy } from '@/lib/facturacion/vincular-envio-colppy'
 import { COLPPY_SYNC_MANUAL, notaCargadaEnColppy } from '@/lib/facturacion/colppy-manual'
 import { FEX_CBTE, FEX_PUNTO_VENTA_PROD, esCbteExportacion, esCuitPaisArca } from '@/lib/arca/fex-params'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { actualizarCobroFacturasDesdeMotor } from '@/lib/motor/sincronizar'
 
 const PAGE_SIZE = 500
 
@@ -430,6 +432,27 @@ export interface SyncColppyResumen {
 export async function syncColppyFacturas(dateFrom: Date, dateTo: Date): Promise<SyncColppyResumen> {
   const dateFromStr = getLocalDateString(dateFrom)
   const dateToStr = getLocalDateString(dateTo)
+
+  // Motor contable propio (MOTOR_CONTABLE=1): las facturas ya nacen en el ERP y
+  // Colppy no se consulta. Lo único que queda de este sync es el estado de
+  // cobro (saldo / pagada), que se toma del motor por número de comprobante.
+  if (motorHabilitado()) {
+    const r = await actualizarCobroFacturasDesdeMotor()
+    return {
+      totalColppy: 0,
+      created: 0,
+      updated: r.actualizadas,
+      skipped: r.sinConfirmar.length,
+      linkedToQuote: 0,
+      customersCreated: 0,
+      customersLinkedByCuit: 0,
+      errors: r.errores.length,
+      errorDetails: r.errores.slice(0, 50),
+      skipReasons: r.sinConfirmar.length ? { 'Sin confirmar en el motor contable (no se tocan)': r.sinConfirmar.length } : {},
+      porTipoComprobante: {},
+      rangoFechas: { desde: dateFromStr, hasta: dateToStr },
+    }
+  }
 
   logger.info(`[Sync Colppy] Sincronizando facturas desde ${dateFromStr} hasta ${dateToStr}...`)
 

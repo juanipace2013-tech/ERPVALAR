@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma'
 import { colppyLogin, colppyLogout, getColppyConfig, md5Hash, callColppyAPI, fetchAllColppyPages, ColppySession } from '@/lib/colppy'
 import { mapColppyTaxCondition } from '@/lib/colppy-tax-map'
 import { logger } from '@/lib/logger'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { sincronizarSaldosClientesDesdeMotor } from '@/lib/motor/sincronizar'
 
 // Sync corre en background, el endpoint responde inmediatamente
 
@@ -214,6 +216,13 @@ async function syncColppyClients() {
   }
 }
 
+/** Modo motor: Customer.balance ← motor contable, con la forma de resultado del sync de siempre */
+async function saldosClientesDesdeMotor() {
+  const startTime = Date.now()
+  const r = await sincronizarSaldosClientesDesdeMotor()
+  return { total: r.enMotor, creados: 0, actualizados: r.actualizados, omitidos: 0, totalErrores: r.errores, tiempoMs: Date.now() - startTime }
+}
+
 /**
  * POST /api/clientes/sync-colppy
  * Inicia sincronización en background, responde inmediatamente.
@@ -237,8 +246,10 @@ export async function POST() {
     // Marcar como corriendo
     syncStatus = { running: true, startedAt: Date.now(), result: null, error: null }
 
-    // Disparar sync en background (sin await)
-    syncColppyClients()
+    // Disparar sync en background (sin await).
+    // Motor contable propio (MOTOR_CONTABLE=1): no se va a Colppy; solo se
+    // refrescan los saldos desde el motor (los clientes nuevos se cargan en el ERP).
+    ;(motorHabilitado() ? saldosClientesDesdeMotor() : syncColppyClients())
       .then((result) => {
         syncStatus = { running: false, startedAt: null, result, error: null }
       })

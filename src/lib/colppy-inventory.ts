@@ -23,6 +23,8 @@ import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { colppyRegistroActivo } from '@/lib/colppy-registro'
 import { callColppyAPI, colppySleep, COLPPY_PAGE_THROTTLE_MS } from '@/lib/colppy'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { costoDeStock, motorStock, unidadesDeStock } from '@/lib/motor/lecturas'
 
 // ============================================================================
 // CONFIGURACIÓN
@@ -61,6 +63,8 @@ interface ProductRow {
   sku: string
   colppyItemId: number | null
   stockQuantity: number
+  /** Solo se lee en modo motor (para guardar el costo promedio) */
+  averageCost?: unknown
 }
 
 // ============================================================================
@@ -70,6 +74,9 @@ interface ProductRow {
 let inventoryCache: Map<string, InventoryItem> = new Map()
 let cacheTimestamp: number = 0
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutos
+// Motor contable (MOTOR_CONTABLE=1): está en el mismo servidor y responde al
+// instante, así que el cache es corto (solo evita pedidos repetidos seguidos)
+const CACHE_TTL_MOTOR = 15 * 1000
 
 let cachedSession: { claveSesion: string; timestamp: number } | null = null
 const SESSION_TTL = 20 * 60 * 1000
@@ -123,6 +130,8 @@ async function getSession(): Promise<string> {
  *   "[Colppy Inventario] N items cargados en Xms"
  */
 export async function loadAllInventory(): Promise<Map<string, InventoryItem>> {
+  if (motorHabilitado()) return loadInventoryFromMotor()
+
   if (inventoryCache.size > 0 && Date.now() - cacheTimestamp < CACHE_TTL) {
     return inventoryCache
   }
@@ -215,6 +224,37 @@ export async function loadAllInventory(): Promise<Map<string, InventoryItem>> {
   return inventoryCache
 }
 
+/**
+ * Modo motor: el stock y el costo salen de GET /api/stock del motor contable,
+ * con la misma forma que el inventario de Colppy (por código = SKU).
+ * `colppyItemId` queda en 0: en el motor los artículos se identifican por SKU.
+ * La cantidad puede ser negativa (venta sin stock): se guarda tal cual y hacia
+ * Mercado Libre se publica 0 (ver computeTarget en mercadolibre/listings.ts).
+ */
+async function loadInventoryFromMotor(): Promise<Map<string, InventoryItem>> {
+  if (inventoryCache.size > 0 && Date.now() - cacheTimestamp < CACHE_TTL_MOTOR) {
+    return inventoryCache
+  }
+  const startTime = Date.now()
+  const articulos = await motorStock()
+  const newCache = new Map<string, InventoryItem>()
+  for (const a of articulos || []) {
+    if (!a?.code) continue
+    newCache.set(a.code, {
+      colppyItemId: 0,
+      codigo: a.code,
+      descripcion: a.name || '',
+      disponibilidad: unidadesDeStock(a.quantity),
+      precioVenta: 0,
+      costoCalculado: costoDeStock(a.unitCost) ?? 0,
+    })
+  }
+  inventoryCache = newCache
+  cacheTimestamp = Date.now()
+  logger.info(`[Motor Inventario] ${newCache.size} artículos leídos del motor en ${Date.now() - startTime}ms`)
+  return inventoryCache
+}
+
 // ============================================================================
 // SYNC HACIA LA TABLA Product
 // ============================================================================
@@ -227,16 +267,20 @@ async function applyStockSync(
   products: ProductRow[],
   inventory: Map<string, InventoryItem>
 ): Promise<SyncResult> {
+  // Modo motor: se cruza solo por SKU y además se guarda el costo promedio
+  const motor = motorHabilitado()
   const colppyIdMap = new Map<number, InventoryItem>()
-  for (const item of inventory.values()) {
-    colppyIdMap.set(item.colppyItemId, item)
+  if (!motor) {
+    for (const item of inventory.values()) {
+      colppyIdMap.set(item.colppyItemId, item)
+    }
   }
 
   let updated = 0
   let unchanged = 0
   let notFound = 0
   const notFoundSkus: string[] = []
-  const updates: Array<{ id: string; stockQuantity: number }> = []
+  const updates: Array<{ id: string; stockQuantity: number; averageCost?: number }> = []
 
   for (const product of products) {
     let colppyItem = inventory.get(product.sku)
@@ -249,8 +293,11 @@ async function applyStockSync(
       continue
     }
     const newStock = Math.floor(colppyItem.disponibilidad) // Int en schema
-    if (product.stockQuantity !== newStock) {
-      updates.push({ id: product.id, stockQuantity: newStock })
+    // El motor informa costo solo con stock positivo: sin costo no se pisa el guardado
+    const newCost = motor && colppyItem.costoCalculado > 0 ? colppyItem.costoCalculado : null
+    const costChanged = newCost !== null && Math.abs((Number(product.averageCost) || 0) - newCost) >= 0.005
+    if (product.stockQuantity !== newStock || costChanged) {
+      updates.push({ id: product.id, stockQuantity: newStock, ...(costChanged ? { averageCost: newCost as number } : {}) })
       updated++
     } else {
       unchanged++
@@ -266,7 +313,7 @@ async function applyStockSync(
         for (const u of updates) {
           await tx.product.update({
             where: { id: u.id },
-            data: { stockQuantity: u.stockQuantity },
+            data: { stockQuantity: u.stockQuantity, ...(u.averageCost !== undefined ? { averageCost: u.averageCost } : {}) },
           })
         }
       },
@@ -290,7 +337,7 @@ export async function refreshCacheAndSyncAllProducts(): Promise<{
   const inventory = await loadAllInventory()
 
   const products = await prisma.product.findMany({
-    select: { id: true, sku: true, colppyItemId: true, stockQuantity: true },
+    select: { id: true, sku: true, colppyItemId: true, stockQuantity: true, ...(motorHabilitado() ? { averageCost: true } : {}) },
   })
 
   const result = await applyStockSync(products, inventory)
@@ -317,11 +364,13 @@ export async function syncStockForSkus(skus: string[]): Promise<SyncResult> {
     return { updated: 0, unchanged: 0, notFound: 0, notFoundSkus: [] }
   }
 
+  // Modo motor: siempre lo último (una venta recién registrada ya movió el stock)
+  if (motorHabilitado()) invalidateInventoryCache()
   const inventory = await loadAllInventory()
 
   const products = await prisma.product.findMany({
     where: { sku: { in: skus } },
-    select: { id: true, sku: true, colppyItemId: true, stockQuantity: true },
+    select: { id: true, sku: true, colppyItemId: true, stockQuantity: true, ...(motorHabilitado() ? { averageCost: true } : {}) },
   })
 
   // SKUs pedidos que no tienen Product en DB
@@ -364,7 +413,8 @@ export function syncStockForSkusFireAndForget(
   if (cleanSkus.length === 0) return
   // Registro en Colppy apagado: la venta no se mandó a Colppy, así que no hay
   // stock nuevo que traer de allá (y un flujo de venta no abre sesión en Colppy)
-  if (!colppyRegistroActivo()) return
+  // Con el motor contable prendido el stock sale del motor, esté o no Colppy.
+  if (!motorHabilitado() && !colppyRegistroActivo()) return
 
   logger.info(
     `[STOCK_SYNC_POST_BILLING] inicio — quote=${context.quoteNumber} action=${context.action} skus=[${cleanSkus.join(',')}]`

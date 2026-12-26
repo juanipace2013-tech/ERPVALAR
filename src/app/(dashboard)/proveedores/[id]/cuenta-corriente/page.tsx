@@ -27,6 +27,9 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
+/** OPENING / CREDIT_NOTE / ADJUSTMENT solo llegan con el motor contable propio */
+const TIPOS_MOVIMIENTO: Record<string, string> = { INVOICE: 'Factura', PAYMENT: 'Pago', OPENING: 'Saldo inicial', CREDIT_NOTE: 'Nota de crédito', ADJUSTMENT: 'Ajuste' }
+
 interface Movement {
   date: string
   type: string
@@ -265,9 +268,9 @@ export default function SupplierAccountStatementPage() {
                       <TableCell>{formatDate(movement.date)}</TableCell>
                       <TableCell>
                         <Badge
-                          variant={movement.type === 'INVOICE' ? 'destructive' : 'default'}
+                          variant={movement.type === 'INVOICE' ? 'destructive' : movement.type === 'OPENING' || movement.type === 'ADJUSTMENT' ? 'secondary' : 'default'}
                         >
-                          {movement.type === 'INVOICE' ? 'Factura' : 'Pago'}
+                          {TIPOS_MOVIMIENTO[movement.type] ?? 'Pago'}
                         </Badge>
                       </TableCell>
                       <TableCell className="font-mono">

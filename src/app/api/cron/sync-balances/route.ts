@@ -16,6 +16,8 @@ import { prisma } from '@/lib/prisma'
 import { colppyLogin, colppyLogout, getColppyConfig, md5Hash, callColppyAPI, fetchAllColppyPages } from '@/lib/colppy'
 import { logger } from '@/lib/logger'
 import { runCronJob, getCronStatus, cronSkippedResponse, type CronJob } from '@/lib/cron-run'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { sincronizarSaldosClientesDesdeMotor, sincronizarSaldosProveedoresDesdeMotor } from '@/lib/motor/sincronizar'
 
 const JOB: CronJob = 'sync-balances'
 
@@ -28,6 +30,34 @@ interface SyncResult {
   /** Si falló la parte de proveedores, el motivo (la de clientes igual queda) */
   suppliersError?: string
   duration: string
+  /** 'motor' cuando los saldos salieron del motor contable propio (MOTOR_CONTABLE=1) */
+  origen?: 'motor'
+  /** Solo motor: terceros con saldo en el motor que no tienen ficha en el ERP (por CUIT) */
+  sinFicha?: string[]
+}
+
+/**
+ * Modo motor (MOTOR_CONTABLE=1): Customer.balance y Supplier.balance salen del
+ * motor contable, cruzando por CUIT. No se abre sesión en Colppy.
+ */
+async function sincronizarSaldosMotor(): Promise<SyncResult> {
+  const startTime = Date.now()
+  const clientes = await sincronizarSaldosClientesDesdeMotor()
+  let proveedores: Pick<SyncResult, 'suppliersUpdated' | 'suppliersErrors' | 'suppliersError'>
+  let sinFicha = clientes.sinFicha
+  try {
+    const r = await sincronizarSaldosProveedoresDesdeMotor()
+    proveedores = { suppliersUpdated: r.actualizados, suppliersErrors: r.errores }
+    sinFicha = sinFicha.concat(r.sinFicha)
+  } catch (e) {
+    logger.error(`[CRON] Sync balances (motor): falló la parte de proveedores: ${(e as Error).message}`)
+    proveedores = { suppliersError: (e as Error).message }
+  }
+  const duration = ((Date.now() - startTime) / 1000).toFixed(1)
+  logger.info(
+    `[CRON] Sync balances (motor) completed: ${clientes.actualizados} clients updated, ${clientes.errores} errors; proveedores ${proveedores.suppliersUpdated ?? 0} actualizados; ${sinFicha.length} terceros del motor sin ficha en el ERP in ${duration}s`
+  )
+  return { updated: clientes.actualizados, errors: clientes.errores, ...proveedores, duration: `${duration}s`, origen: 'motor', sinFicha: sinFicha.slice(0, 50) }
 }
 
 /**
@@ -204,7 +234,7 @@ export async function GET(req: NextRequest) {
 
   const startTime = Date.now()
   try {
-    const outcome = await runCronJob(JOB, sincronizarSaldos)
+    const outcome = await runCronJob(JOB, motorHabilitado() ? sincronizarSaldosMotor : sincronizarSaldos)
     if (outcome.skipped) {
       return NextResponse.json(cronSkippedResponse(outcome.reason), { status: 409 })
     }

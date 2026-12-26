@@ -20,6 +20,7 @@ import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { MlLinkStatus } from '@prisma/client'
 import { syncStockForSkus } from '@/lib/colppy-inventory'
+import { motorHabilitado } from '@/lib/motor/cliente'
 import {
   searchMyItemIds,
   getItemsLite,
@@ -240,7 +241,7 @@ export async function syncStockToMl(opts: { linkIds?: string[]; skipColppy?: boo
       result.errors++
       await prisma.mlItemLink.update({
         where: { id: link.id },
-        data: { lastSyncAt: new Date(), lastSyncError: `SKU ${link.product!.sku} no existe en Colppy; no se sincroniza` },
+        data: { lastSyncAt: new Date(), lastSyncError: `SKU ${link.product!.sku} no existe en ${motorHabilitado() ? 'el motor contable' : 'Colppy'}; no se sincroniza` },
       })
       return
     }

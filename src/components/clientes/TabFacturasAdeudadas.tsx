@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { formatNumber, formatDateAR } from '@/lib/utils'
 import NuevoCobroForm from '@/components/cobros/NuevoCobroForm'
 import RecibosErp from '@/components/cobros/RecibosErp'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 /**
  * Replica la vista "Facturas adeudadas por el cliente" de Colppy.
@@ -50,12 +51,15 @@ interface ColppyFactura {
 
 interface Props {
   colppyId: string
+  /** Con el motor contable las adeudadas se buscan por CUIT */
+  cuit?: string
   /** Id del cliente en el ERP: habilita cargar cobros desde esta pestaña */
   customerId?: string
   nombre?: string
 }
 
-export default function TabFacturasAdeudadas({ colppyId, customerId, nombre }: Props) {
+export default function TabFacturasAdeudadas({ colppyId, customerId, cuit, nombre }: Props) {
+  const motor = useMotorContable()
   /** Facturas tildadas para cobrar (id de Colppy) */
   const [tildadas, setTildadas] = useState<Set<string>>(new Set())
   const [cobroAbierto, setCobroAbierto] = useState(false)
@@ -69,7 +73,9 @@ export default function TabFacturasAdeudadas({ colppyId, customerId, nombre }: P
     setLoading(true)
     setError('')
     try {
-      const url = `/api/colppy/facturas?idCliente=${colppyId}${force ? '&force=true' : ''}`
+      // Con el motor contable el servidor busca al cliente por su ficha del ERP / CUIT
+      const extra = motor ? `&customerId=${encodeURIComponent(customerId || '')}&cuit=${encodeURIComponent(cuit || '')}` : ''
+      const url = `/api/colppy/facturas?idCliente=${colppyId}${force ? '&force=true' : ''}${extra}`
       const res = await fetch(url)
       if (!res.ok) throw new Error('Error al cargar facturas')
       const data = await res.json()
@@ -79,7 +85,7 @@ export default function TabFacturasAdeudadas({ colppyId, customerId, nombre }: P
     } finally {
       setLoading(false)
     }
-  }, [colppyId])
+  }, [colppyId, motor, customerId, cuit])
 
   useEffect(() => {
     fetchFacturas()

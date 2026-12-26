@@ -23,6 +23,8 @@ import * as crypto from 'crypto';
 import { auth } from '@/auth';
 import { logger } from '@/lib/logger'
 import { callColppyAPI } from '@/lib/colppy';
+import { motorHabilitado } from '@/lib/motor/cliente';
+import { facturasClienteMotor, TerceroMotorError } from '@/lib/motor/pantallas';
 
 const COLPPY_USER = process.env.COLPPY_USER || '';
 const COLPPY_PASSWORD = process.env.COLPPY_PASSWORD || '';
@@ -228,6 +230,23 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const idCliente = searchParams.get('idCliente');
+
+    // Motor contable propio (MOTOR_CONTABLE=1): lo pendiente sale del motor,
+    // por CUIT del cliente, con la misma forma de datos. No se llama a Colppy.
+    if (motorHabilitado()) {
+      try {
+        const facturas = await facturasClienteMotor({
+          customerId: searchParams.get('customerId'),
+          colppyId: idCliente,
+          cuit: searchParams.get('cuit'),
+        });
+        return NextResponse.json({ facturas, total: facturas.length, cached: false, origen: 'motor' });
+      } catch (e) {
+        const status = e instanceof TerceroMotorError ? e.status : 502;
+        logger.error('[Motor] Error leyendo facturas adeudadas:', e);
+        return NextResponse.json({ error: (e as Error).message || 'Error al leer el motor contable', facturas: [] }, { status });
+      }
+    }
 
     if (!idCliente) {
       return NextResponse.json(

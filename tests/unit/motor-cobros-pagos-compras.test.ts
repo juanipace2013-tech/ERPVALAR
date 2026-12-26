@@ -161,6 +161,16 @@ describe('MOTOR_CONTABLE apagado (default): las rutas siguen yendo a Colppy', ()
     enviarCompraAlMotor: vi.fn(async () => ({ success: true, motor: true })),
   }
 
+  // Lo que usa la ruta de enviar la compra a Colppy
+  const colppyCompras = {
+    colppyLogin: vi.fn(async () => ({ claveSesion: 's' })),
+    colppyLogout: vi.fn(async () => undefined),
+    colppyFindSupplierByCUIT: vi.fn(async () => null),
+    colppyCreatePurchaseInvoice: vi.fn(),
+    getColppyItemId: vi.fn(),
+    ColppySessionExpiredError: class extends Error {},
+  }
+
   async function rutas() {
     vi.resetModules()
     vi.doMock('@/auth', () => ({ auth: async () => ({ user: { id: 'u1', name: 'Santiago', email: 'santiago@val-ar.com.ar', role: 'ADMIN' } }) }))
@@ -171,6 +181,7 @@ describe('MOTOR_CONTABLE apagado (default): las rutas siguen yendo a Colppy', ()
     vi.doMock('@/lib/motor/cobros', () => delMotor)
     vi.doMock('@/lib/motor/pagos', () => delMotor)
     vi.doMock('@/lib/motor/compras', () => ({ ...delMotor, EnvioCompraError: class extends Error {} }))
+    vi.doMock('@/lib/colppy', () => colppyCompras)
     return {
       cobros: await import('@/app/api/cobros/route'),
       cobrosPreparar: await import('@/app/api/cobros/preparar/route'),
@@ -179,6 +190,7 @@ describe('MOTOR_CONTABLE apagado (default): las rutas siguen yendo a Colppy', ()
       pagosPreparar: await import('@/app/api/pagos-proveedores/preparar/route'),
       pagosPreview: await import('@/app/api/pagos-proveedores/preview/route'),
       pagosVerificar: await import('@/app/api/pagos-proveedores/[id]/verificar/route'),
+      enviarCompra: await import('@/app/api/purchase-invoices/[id]/send-to-colppy/route'),
     }
   }
   const pedir = (url: string, body?: unknown) => {
@@ -200,9 +212,9 @@ describe('MOTOR_CONTABLE apagado (default): las rutas siguen yendo a Colppy', ()
     await r.pagosVerificar.POST(pedir('/x'), params)
   }
 
-  beforeEach(() => [...Object.values(colppy), ...Object.values(delMotor)].forEach((f) => f.mockClear()))
+  beforeEach(() => [...Object.values(colppy), ...Object.values(delMotor), colppyCompras.colppyLogin].forEach((f) => f.mockClear()))
   afterEach(() => {
-    for (const m of ['@/auth', '@/lib/authz', '@/lib/audit', '@/lib/cobros-colppy/registrar', '@/lib/pagos-proveedores/registrar', '@/lib/motor/cobros', '@/lib/motor/pagos', '@/lib/motor/compras']) vi.doUnmock(m)
+    for (const m of ['@/auth', '@/lib/authz', '@/lib/audit', '@/lib/cobros-colppy/registrar', '@/lib/pagos-proveedores/registrar', '@/lib/motor/cobros', '@/lib/motor/pagos', '@/lib/motor/compras', '@/lib/colppy']) vi.doUnmock(m)
     vi.resetModules()
   })
 
@@ -226,6 +238,29 @@ describe('MOTOR_CONTABLE apagado (default): las rutas siguen yendo a Colppy', ()
     for (const nombre of ['prepararCobroMotor', 'registrarCobroMotor', 'verificarCobroMotor', 'prepararOrdenDePagoMotor', 'previsualizarOrdenDePagoMotor', 'registrarOrdenDePagoMotor', 'verificarOrdenDePagoMotor'] as const) {
       expect(delMotor[nombre], nombre).toHaveBeenCalledTimes(1)
     }
+  })
+
+  it('enviar una factura de compra: apagado sigue el circuito de Colppy y no toca el motor', async () => {
+    const r = await rutas()
+    for (const valor of [undefined, '0', 'true']) {
+      if (valor === undefined) delete process.env.MOTOR_CONTABLE
+      else process.env.MOTOR_CONTABLE = valor
+      // Factura inexistente: el circuito de Colppy la busca en el ERP y corta ahí
+      const res = await r.enviarCompra.POST(pedir('/x'), { params: Promise.resolve({ id: 'no-existe' }) })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'Factura no encontrada' })
+    }
+    expect(delMotor.enviarCompraAlMotor).not.toHaveBeenCalled()
+  })
+
+  it('enviar una factura de compra: con MOTOR_CONTABLE=1 va al motor y Colppy no se toca', async () => {
+    process.env.MOTOR_CONTABLE = '1'
+    const r = await rutas()
+    const res = await r.enviarCompra.POST(pedir('/x'), { params: Promise.resolve({ id: 'pi1' }) })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ success: true, motor: true })
+    expect(delMotor.enviarCompraAlMotor).toHaveBeenCalledWith('pi1', { email: 'santiago@val-ar.com.ar' })
+    expect(colppyCompras.colppyLogin).not.toHaveBeenCalled()
   })
 
   it('apagado, un id de comprobante que no es el número de Colppy se sigue rechazando', async () => {

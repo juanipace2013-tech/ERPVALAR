@@ -38,7 +38,7 @@ export function hoyArgentina(ahora: Date = new Date()): string {
  */
 export function partirReferencia(reference: string | null | undefined): { tipo: string; numero: string } {
   const ref = String(reference ?? '').trim()
-  const apertura = /^[CP]-\d{11}\s+(.+)$/.exec(ref)
+  const apertura = /^[CP]-(?:\d{11}|NOMBRE-\S+|COLPPY-\S+)\s+(.+)$/.exec(ref)
   if (!apertura) return { tipo: '', numero: ref }
   const partes = apertura[1].trim().split(/\s+/)
   const numero = partes.pop() || ''

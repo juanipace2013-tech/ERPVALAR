@@ -93,7 +93,7 @@ export function numeroYTipo(d: { reference: string | null; id: string; kind: str
   const factura = lado === 'CLIENTE' ? 'FAV' : 'FAC'
   const debito = lado === 'CLIENTE' ? 'NDV' : 'NDC'
   const porDefecto = d.kind === 'debitNote' ? debito : factura
-  const apertura = /^[CP]-\d{11}\s+(.+)$/.exec(ref)
+  const apertura = /^[CP]-(?:\d{11}|NOMBRE-\S+|COLPPY-\S+)\s+(.+)$/.exec(ref)
   if (!apertura) return { numero: ref || d.id, tipo: porDefecto }
   const partes = apertura[1].trim().split(/\s+/)
   const numero = partes.pop() || d.id

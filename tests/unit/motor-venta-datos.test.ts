@@ -42,6 +42,17 @@ const base = (extra: Partial<FacturaParaMotor> = {}): FacturaParaMotor => ({
 const sinMapa = new Map<number, string>()
 
 describe('factura de venta para el motor', () => {
+  it('factura de anticipo: el renglón va a Anticipo de Clientes (216100), sin artículo ni stock', () => {
+    const f = base({
+      currency: 'ARS', exchangeRate: '1', subtotal: '100000.00', taxAmount: '21000.00', total: '121000.00',
+      items: [{ description: 'Anticipo 30 % OC 4500', quantity: '1', unitPrice: '100000.00', discount: '0', taxRate: '21', subtotal: '100000.00', cuentaContable: 'ANTICIPO_CLIENTES' }],
+    })
+    const { op, articulos, avisos } = operacionFacturaMotor(f, sinMapa)
+    expect((op.data as { lines: unknown[] }).lines).toEqual([{ account: '216100', name: 'Anticipo 30 % OC 4500', vat: '21', quantity: 1000, price: 10000000, discount: 0 }])
+    expect(articulos).toEqual([])
+    expect(avisos).toEqual([])
+  })
+
   it('factura en dólares con artículos: moneda, T/C, fecha de Argentina, CAE y datos fiscales', () => {
     const { op, articulos, avisos } = operacionFacturaMotor(base(), sinMapa)
     expect(op).toEqual({

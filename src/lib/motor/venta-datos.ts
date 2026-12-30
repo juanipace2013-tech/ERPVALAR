@@ -25,6 +25,11 @@ export function cuentaVentasMotor(): string {
   return (process.env.MOTOR_CUENTA_VENTAS || '').trim() || '410100'
 }
 
+/** Pasivo "Anticipo de Clientes" del plan del motor: renglones de una factura de anticipo */
+export function cuentaAnticipoClientesMotor(): string {
+  return (process.env.MOTOR_CUENTA_ANTICIPO_CLIENTES || '').trim() || '216100'
+}
+
 export interface FacturaParaMotor {
   id: string
   invoiceNumber: string
@@ -56,6 +61,7 @@ export interface FacturaParaMotor {
     taxRate: unknown
     subtotal: unknown
     lineaFactura?: number | null
+    cuentaContable?: string | null
   }>
 }
 
@@ -167,6 +173,10 @@ export function renglonesMotor(
     const vat = claveIva(r.alicuota, f.invoiceNumber)
     const price = conIvaIncluido ? Math.round((r.precioUnitario * 100) / (1 + r.alicuota / 100)) : centavos(r.precioUnitario)
     const base = { quantity: Math.round(r.cantidad * 1000), price, discount: Math.round(r.dtoPct * 100) }
+    // Factura de anticipo: el renglón va al pasivo Anticipo de Clientes, sin artículo ni stock
+    if (r.cuenta === 'ANTICIPO_CLIENTES') {
+      return { account: cuentaAnticipoClientesMotor(), name: (r.descripcion || f.invoiceNumber).trim().slice(0, 200) || f.invoiceNumber, vat, ...base }
+    }
     const sku = conArticulos ? r.sku.trim() : ''
     if (sku) {
       if (!articulos.has(sku)) articulos.set(sku, { code: sku, name: (r.descripcion || sku).slice(0, 200), vat })

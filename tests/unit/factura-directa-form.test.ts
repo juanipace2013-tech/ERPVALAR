@@ -111,6 +111,18 @@ describe('validarPedidoFacturaDirecta (estructura → 400)', () => {
     expect(pedido!.lineas[0].productId).toBeNull()
   })
 
+  it('cuenta por renglón: Anticipo de Clientes se guarda, Ventas es el default y otra cuenta se rechaza', () => {
+    const lineas = [
+      { descripcion: 'Anticipo', cantidad: 1, precioUnitario: 100, cuenta: 'ANTICIPO_CLIENTES' },
+      { descripcion: 'Válvula', cantidad: 1, precioUnitario: 100, cuenta: 'VENTAS' },
+      { descripcion: 'Otra', cantidad: 1, precioUnitario: 100 },
+    ]
+    const { pedido, errores } = validarPedidoFacturaDirecta({ ...base, lineas })
+    expect(errores).toEqual([])
+    expect(pedido!.lineas.map((l) => l.cuenta ?? null)).toEqual(['ANTICIPO_CLIENTES', null, null])
+    expect(validarPedidoFacturaDirecta({ ...base, lineas: [{ descripcion: 'X', cantidad: 1, precioUnitario: 1, cuenta: 'CAJA' }] }).errores).toEqual(['lineas[0].cuenta tiene que ser VENTAS o ANTICIPO_CLIENTES'])
+  })
+
   it('body mal formado: errores de estructura', () => {
     expect(validarPedidoFacturaDirecta(null).pedido).toBeNull()
     expect(validarPedidoFacturaDirecta([]).pedido).toBeNull()

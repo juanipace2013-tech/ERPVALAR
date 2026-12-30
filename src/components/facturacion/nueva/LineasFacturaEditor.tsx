@@ -15,7 +15,8 @@ import { Badge } from '@/components/ui/badge'
 import { cn, formatCurrency } from '@/lib/utils'
 import { ProductPicker } from '@/components/mercadolibre/ProductPicker'
 import { parseNumeroAr } from '@/lib/facturacion/nc-unidades'
-import { MAX_LINEAS_FACTURA_DIRECTA, type MonedaFacturaDirecta, type ProblemaFacturaDirecta } from '@/lib/facturacion/factura-directa-form'
+import { CUENTAS_LINEA_FACTURA, MAX_LINEAS_FACTURA_DIRECTA, type MonedaFacturaDirecta, type ProblemaFacturaDirecta } from '@/lib/facturacion/factura-directa-form'
+import { useMotorContable } from '@/hooks/useMotorContable'
 import {
   erroresDeLinea,
   lineaConProducto,
@@ -49,6 +50,8 @@ export function LineasFacturaEditor({
   nuevoUid: () => string
   disabled?: boolean
 }) {
+  // La cuenta por renglón (Ventas / Anticipo de Clientes) solo existe con la contabilidad propia
+  const conCuenta = useMotorContable()
   // Precios del ERP de los productos elegidos (para sugerir el de venta)
   const [preciosPorFila, setPreciosPorFila] = useState<Record<string, PrecioProducto[]>>({})
 
@@ -132,7 +135,7 @@ export function LineasFacturaEditor({
                   disabled={disabled}
                 />
               </div>
-              <div className="col-span-8 md:col-span-3">
+              <div className={cn('col-span-8', conCuenta ? 'md:col-span-2' : 'md:col-span-3')}>
                 <label className="text-[11px] text-muted-foreground">
                   {etiquetaPrecio} ({moneda})
                 </label>
@@ -164,7 +167,25 @@ export function LineasFacturaEditor({
                 <label className="text-[11px] text-muted-foreground">Subtotal {preciosFinales ? 'final' : 'neto'}</label>
                 <div className="flex h-8 items-center justify-end font-mono text-sm">{subtotal !== null ? formatCurrency(subtotal, moneda) : '—'}</div>
               </div>
-              <div className="col-span-10 md:col-span-3">
+              {conCuenta && (
+                <div className="col-span-12 md:col-span-2">
+                  <label className="text-[11px] text-muted-foreground">Cuenta</label>
+                  <select
+                    value={l.cuenta ?? 'VENTAS'}
+                    onChange={(e) => setFila(i, { cuenta: e.target.value === 'ANTICIPO_CLIENTES' ? 'ANTICIPO_CLIENTES' : 'VENTAS' })}
+                    className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
+                    disabled={disabled}
+                    aria-label={`Cuenta de la línea ${i + 1}`}
+                  >
+                    {CUENTAS_LINEA_FACTURA.map((c) => (
+                      <option key={c.valor} value={c.valor}>
+                        {c.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className={cn('col-span-10', conCuenta ? 'md:col-span-2' : 'md:col-span-3')}>
                 <label className="text-[11px] text-muted-foreground">Comentario (opcional, sale debajo)</label>
                 <Input
                   value={l.comentario}

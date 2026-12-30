@@ -43,7 +43,8 @@ import {
   type EmisionExternaResultado,
 } from '@/lib/colppy'
 import { syncStockForSkusFireAndForget } from '@/lib/colppy-inventory'
-import { colppyRegistroActivo, MSG_COLPPY_APAGADO } from '@/lib/colppy-registro'
+import { colppyRegistroActivo, MSG_COLPPY_APAGADO } from '@/lib/colppy-registro'
+import { motorHabilitado } from '@/lib/motor/cliente'
 import { esCuitValido, normalizeCuit } from '@/lib/cuit-utils'
 import { archivarFacturaEnSharePointBg } from '@/lib/sharepoint/facturas-emitidas'
 import { armarBorradorFacturaBg } from '@/lib/email/borrador-factura'
@@ -150,6 +151,8 @@ export interface LineaFacturaDirectaGuardada {
   cantidad: number
   precioUnitario: number
   comentario: string | null
+  /** Ausente = Ventas */
+  cuenta?: 'ANTICIPO_CLIENTES'
 }
 
 /** FacturaDirecta.pedido: todo lo necesario para registrar la Invoice y el alta en Colppy sin volver a calcular */
@@ -631,6 +634,13 @@ async function evaluarFacturaDirecta(pedido: PedidoFacturaDirecta, opts: { ahora
     ? await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, sku: true, name: true, status: true, taxRate: true } })
     : []
   const porId = new Map(productos.map((p) => [p.id, p]))
+  // Renglón de anticipo: va al pasivo Anticipo de Clientes, no mueve stock y solo existe en el motor contable
+  pedido.lineas.forEach((l, i) => {
+    if (l.cuenta !== 'ANTICIPO_CLIENTES') return
+    const linea = i + 1
+    if (!motorHabilitado()) errores.push({ codigo: 'ANTICIPO_SIN_MOTOR', status: 422, mensaje: `Línea ${linea}: la cuenta Anticipo de Clientes se puede usar cuando el ERP registre en la contabilidad propia`, linea })
+    else if (l.productId) errores.push({ codigo: 'ANTICIPO_CON_PRODUCTO', status: 422, mensaje: `Línea ${linea}: un anticipo no lleva producto (no mueve stock). Quitá el producto y dejá solo la descripción`, linea })
+  })
   pedido.lineas.forEach((l, i) => {
     if (!l.productId) return
     const p = porId.get(l.productId)
@@ -653,6 +663,7 @@ async function evaluarFacturaDirecta(pedido: PedidoFacturaDirecta, opts: { ahora
     cantidad: l.cantidad,
     precioUnitario: l.precioUnitario,
     comentario: l.comentario,
+    ...(l.cuenta === 'ANTICIPO_CLIENTES' ? { cuenta: 'ANTICIPO_CLIENTES' as const } : {}),
   }))
   if ((pedido.observaciones ?? '').length > MAX_OBSERVACIONES_FACTURA_DIRECTA) {
     errores.push({ codigo: 'OBSERVACIONES_LARGAS', status: 422, mensaje: `Las observaciones superan ${MAX_OBSERVACIONES_FACTURA_DIRECTA} caracteres` })
@@ -1356,6 +1367,7 @@ export async function crearInvoiceDirecta(
           taxRate: 21,
           subtotal: round2(l.precioUnitario * l.cantidad),
           comment: l.comentario,
+          ...(l.cuenta ? { cuentaContable: l.cuenta } : {}),
         })),
       },
     },

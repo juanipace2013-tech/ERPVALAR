@@ -132,6 +132,8 @@ export interface LineaFormFacturaDirecta {
   cantidad: string
   precio: string
   comentario: string
+  /** Cuenta contable del renglón (ausente = Ventas) */
+  cuenta?: 'VENTAS' | 'ANTICIPO_CLIENTES'
 }
 
 /** Factura B: a quién se le factura en ARCA (el CUIT del cliente o un DNI/CUIL del comprador) */
@@ -233,7 +235,7 @@ export interface PedidoFacturaDirectaUi {
   condicionPago: string
   preciosConIva: boolean
   documentoReceptorB: DocumentoReceptorB | null
-  lineas: Array<{ productId: string | null; descripcion: string; cantidad: number | string; precioUnitario: number | string; comentario: string | null }>
+  lineas: Array<{ productId: string | null; descripcion: string; cantidad: number | string; precioUnitario: number | string; comentario: string | null; cuenta?: 'ANTICIPO_CLIENTES' }>
   observaciones: string | null
   mlVenta: string | null
 }
@@ -254,6 +256,7 @@ export function armarPedidoFacturaDirecta(cliente: Pick<ClienteFacturaDirecta, '
       cantidad: numeroPedido(l.cantidad),
       precioUnitario: numeroPedido(l.precio),
       comentario: l.comentario.trim() || null,
+      ...(l.cuenta === 'ANTICIPO_CLIENTES' ? { cuenta: 'ANTICIPO_CLIENTES' as const } : {}),
     })),
     observaciones: form.observaciones.trim() || null,
     mlVenta: ml || null,

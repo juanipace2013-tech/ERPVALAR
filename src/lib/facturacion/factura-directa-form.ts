@@ -66,7 +66,16 @@ export interface LineaFacturaDirecta {
   precioUnitario: number
   /** Sale impreso debajo de la descripción (N° de ítem de la OC, etc.) */
   comentario: string | null
+  /** Cuenta contable del renglón cuando no es Ventas (factura de anticipo). Ausente o null = Ventas */
+  cuenta?: CuentaLineaFactura | null
 }
+
+/** Cuentas distintas de Ventas a las que puede ir un renglón de la factura */
+export type CuentaLineaFactura = 'ANTICIPO_CLIENTES'
+export const CUENTAS_LINEA_FACTURA: Array<{ valor: 'VENTAS' | CuentaLineaFactura; nombre: string }> = [
+  { valor: 'VENTAS', nombre: 'Ventas' },
+  { valor: 'ANTICIPO_CLIENTES', nombre: 'Anticipo de Clientes' },
+]
 
 /** Documento del comprador de una Factura B a consumidor final sin CUIT: DNI (96) o CUIL (86) */
 export interface DocumentoReceptorB {
@@ -263,12 +272,14 @@ export function validarPedidoFacturaDirecta(
     if (typeof l.cantidad !== 'number' && typeof l.cantidad !== 'string') errores.push(`lineas[${i}].cantidad tiene que ser un número`)
     if (typeof l.precioUnitario !== 'number' && typeof l.precioUnitario !== 'string') errores.push(`lineas[${i}].precioUnitario tiene que ser un número`)
     if (l.comentario !== undefined && l.comentario !== null && typeof l.comentario !== 'string') errores.push(`lineas[${i}].comentario tiene que ser texto`)
+    if (l.cuenta !== undefined && l.cuenta !== null && l.cuenta !== 'VENTAS' && l.cuenta !== 'ANTICIPO_CLIENTES') errores.push(`lineas[${i}].cuenta tiene que ser VENTAS o ANTICIPO_CLIENTES`)
     return {
       productId: typeof l.productId === 'string' && l.productId.trim() ? l.productId.trim() : null,
       descripcion: texto(l.descripcion).replace(/\s+/g, ' ').trim(),
       cantidad: numeroFacturaDirecta(l.cantidad),
       precioUnitario: numeroFacturaDirecta(l.precioUnitario),
       comentario: textoOpcional(l.comentario),
+      ...(l.cuenta === 'ANTICIPO_CLIENTES' ? { cuenta: 'ANTICIPO_CLIENTES' as const } : {}),
     }
   })
 

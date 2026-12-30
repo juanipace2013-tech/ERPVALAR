@@ -688,7 +688,7 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
             </Button>
           )}
           <p className="mt-2 text-xs text-muted-foreground">
-            Transferencias a cuentas en pesos y e-cheqs recibidos (entran a Valores a Depositar). Los anticipos se siguen cargando en Colppy.
+            Transferencias a cuentas en pesos y e-cheqs recibidos (entran a Valores a Depositar). {sis === 'Colppy' ? 'Los anticipos se siguen cargando en Colppy.' : 'Un anticipo se factura con la cuenta Anticipo de Clientes y se cobra acá como cualquier factura.'}
           </p>
         </div>
 

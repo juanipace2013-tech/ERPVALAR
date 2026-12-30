@@ -20,9 +20,12 @@ export type RenglonVentaLab = {
   dtoPct: number
   alicuota: number
   subtotal: number
+  /** Cuenta del renglón cuando no es Ventas (p. ej. 'ANTICIPO_CLIENTES') */
+  cuenta?: string
 }
 
 type ItemFactura = {
+  cuentaContable?: string | null
   sku?: string | null
   product?: { sku: string } | null
   description?: string | null
@@ -59,7 +62,10 @@ export function renglonesVentaLab(
     dtoPct: n(it.discount),
     alicuota: n(it.taxRate),
     subtotal: n(it.subtotal),
+    ...(it.cuentaContable ? { cuenta: it.cuentaContable } : {}),
   }))
+  // Con algún renglón a otra cuenta, el detalle es el de la factura (el payload no trae la cuenta)
+  if (base.some((r) => r.cuenta)) return base
   const payload = factura.colppyPayload as { items?: ItemPayload[] } | null | undefined
   const lineas = Array.isArray(payload?.items) ? payload!.items! : null
   if (!lineas || lineas.length <= base.length) return base

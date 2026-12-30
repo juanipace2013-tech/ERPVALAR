@@ -1845,6 +1845,9 @@ model InvoiceItem {
   // NC por unidades: índice de la línea de la factura original
   // (colppyPayload.items) que devuelve este ítem.
   lineaFactura Int?
+  // Cuenta contable del renglón cuando no es Ventas (hoy solo
+  // 'ANTICIPO_CLIENTES': factura de anticipo, va al pasivo). null = Ventas.
+  cuentaContable String?
 
   invoice   Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   product   Product?   @relation(fields: [productId], references: [id])

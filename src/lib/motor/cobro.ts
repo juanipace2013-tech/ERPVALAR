@@ -37,7 +37,7 @@ export interface RetencionCobroMotor {
 
 export type MedioCobroMotor =
   | { medio: 'Transferencia'; /** Id de la cuenta en el motor (GALICIA-ARS, MERCADOPAGO...) */ banco: string; importe: number }
-  | { medio: 'Echeqs'; /** Banco emisor, texto libre */ banco: string; numero: string; /** YYYY-MM-DD */ fechaPago: string; importe: number }
+  | { medio: 'Echeqs'; /** Banco emisor, texto libre */ banco: string; numero: string; /** YYYY-MM-DD */ fechaPago: string; importe: number; /** Cheque en papel; sin dato es e-cheq */ tipo?: 'FISICO' }
 
 export interface PedidoReciboMotor {
   /** Clave de idempotencia del pedido (UUID del formulario) */
@@ -128,7 +128,7 @@ export function armarReciboMotor(p: PedidoReciboMotor): ReciboMotorArmado {
       if (!/^\d{1,15}$/.test(m.numero.trim())) errores.push('Número de e-cheq inválido')
       if (!/^\d{4}-\d{2}-\d{2}$/.test(m.fechaPago)) errores.push('Falta la fecha de pago del e-cheq')
       // Entra a la cartera de cheques de terceros del motor
-      return { kind: 'CHEQUE_TERCERO', number: m.numero.trim(), bank: m.banco.trim(), due: m.fechaPago, amount }
+      return { kind: 'CHEQUE_TERCERO', number: m.numero.trim(), bank: m.banco.trim(), due: m.fechaPago, amount, ...(m.tipo === 'FISICO' ? { type: 'FISICO' } : {}) }
     }
     if (!m.banco) errores.push('Falta la cuenta del medio de cobro')
     return { kind: 'TRANSFERENCIA', bank: m.banco, amount }

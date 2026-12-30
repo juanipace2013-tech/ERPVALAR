@@ -92,7 +92,9 @@ interface Retencion {
 interface Medio {
   uid: string
   medio: 'Transferencia' | 'Echeqs'
-  /** Solo e-cheq */
+  /** Cheque en papel (si no, e-cheq): se guarda para saber cómo endosarlo */
+  fisico: boolean
+  /** Solo cheques */
   banco: string
   numero: string
   fechaPago: string
@@ -106,7 +108,7 @@ const nuevoUid = () => Math.random().toString(36).slice(2, 10)
 /** Tope del redondeo de un cobro, en pesos (el mismo que valida el servidor) */
 const TOPE_REDONDEO_COBRO = 10
 
-const MEDIO_VACIO: Omit<Medio, 'uid'> = { medio: 'Transferencia', banco: '', numero: '', fechaPago: '', cuenta: '', importe: '', auto: false }
+const MEDIO_VACIO: Omit<Medio, 'uid'> = { medio: 'Transferencia', fisico: false, banco: '', numero: '', fechaPago: '', cuenta: '', importe: '', auto: false }
 
 export interface NuevoCobroFormProps {
   clienteId: string
@@ -275,7 +277,7 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
       ),
       medios: medios.map((m) =>
         m.medio === 'Echeqs'
-          ? { medio: m.medio, cuenta: '', banco: m.banco.trim(), numero: m.numero.trim(), fechaPago: m.fechaPago, importe: r2(aNumero(m.importe)) }
+          ? { medio: m.medio, cuenta: '', banco: m.banco.trim(), numero: m.numero.trim(), fechaPago: m.fechaPago, importe: r2(aNumero(m.importe)), ...(m.fisico ? { fisico: true } : {}) }
           : { medio: m.medio, cuenta: m.cuenta, importe: r2(aNumero(m.importe)) }
       ),
       descripcion,
@@ -608,7 +610,7 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
               <TableHeader>
                 <TableRow className="bg-blue-50">
                   <TableHead className="w-36">Medio</TableHead>
-                  <TableHead>Cuenta / datos del e-cheq</TableHead>
+                  <TableHead>Cuenta / datos del cheque</TableHead>
                   <TableHead className="w-40 text-right">Importe</TableHead>
                   <TableHead className="w-10" />
                 </TableRow>
@@ -617,13 +619,17 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
                 {medios.map((m) => (
                   <TableRow key={m.uid}>
                     <TableCell>
-                      <Select value={m.medio} onValueChange={(v) => setMedios((ms) => ms.map((x) => (x.uid === m.uid ? { ...x, medio: v as Medio['medio'] } : x)))}>
+                      <Select
+                        value={m.medio === 'Echeqs' && m.fisico ? 'Cheque' : m.medio}
+                        onValueChange={(v) => setMedios((ms) => ms.map((x) => (x.uid === m.uid ? { ...x, medio: v === 'Transferencia' ? 'Transferencia' : 'Echeqs', fisico: v === 'Cheque' } : x)))}
+                      >
                         <SelectTrigger className="h-8" aria-label="Medio de cobro">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="Transferencia">Transferencia</SelectItem>
                           <SelectItem value="Echeqs">E-cheq</SelectItem>
+                          {conMotor && <SelectItem value="Cheque">Cheque físico</SelectItem>}
                         </SelectContent>
                       </Select>
                     </TableCell>

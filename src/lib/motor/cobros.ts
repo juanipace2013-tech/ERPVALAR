@@ -238,9 +238,9 @@ export function reciboDesdeFormulario(p: PedidoCobro, fecha: string, party: stri
   const medios: ReciboDesdeFormulario['medios'] = []
   for (const m of p.medios) {
     if (m.medio === 'Echeqs') {
-      mediosMotor.push({ medio: 'Echeqs', banco: String(m.banco ?? ''), numero: String(m.numero ?? ''), fechaPago: String(m.fechaPago ?? ''), importe: m.importe })
+      mediosMotor.push({ medio: 'Echeqs', banco: String(m.banco ?? ''), numero: String(m.numero ?? ''), fechaPago: String(m.fechaPago ?? ''), importe: m.importe, ...(m.fisico ? { tipo: 'FISICO' as const } : {}) })
       const [a, me, dd] = String(m.fechaPago).split('-')
-      medios.push({ medio: 'Echeqs', cuenta: `E-cheq ${m.banco} N° ${m.numero} (pago ${dd}/${me}/${a})`, codigo: null, importe: r2(m.importe) })
+      medios.push({ medio: 'Echeqs', cuenta: `${m.fisico ? 'Cheque' : 'E-cheq'} ${m.banco} N° ${m.numero} (pago ${dd}/${me}/${a})`, codigo: null, importe: r2(m.importe) })
       continue
     }
     const c = porNombre.get(m.cuenta)

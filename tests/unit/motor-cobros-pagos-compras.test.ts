@@ -419,6 +419,21 @@ describe('recibo desde el formulario', () => {
     expect(() => armarReciboMotor(reciboDesdeFormulario(mucho, '2027-01-05', 'C-30710565038', pendientesCliente, CUENTAS).pedido)).toThrow(/Redondeo inválido/)
   })
 
+  it('cheque físico: viaja al motor con su tipo; el e-cheq va como siempre', () => {
+    const p = pedidoCobro({
+      medios: [
+        { medio: 'Echeqs', cuenta: '', banco: 'Banco Galicia', numero: '48402461', fechaPago: '2027-01-18', importe: 300000, fisico: true },
+        { medio: 'Echeqs', cuenta: '', banco: 'ICBC', numero: '15024871', fechaPago: '2027-01-06', importe: 63000 },
+      ],
+    })
+    const armado = reciboDesdeFormulario(p, '2027-01-05', 'C-30710565038', pendientesCliente, CUENTAS)
+    expect((armarReciboMotor(armado.pedido).operacion.data as Fila).media).toEqual([
+      { kind: 'CHEQUE_TERCERO', number: '48402461', bank: 'Banco Galicia', due: '2027-01-18', amount: 30000000, type: 'FISICO' },
+      { kind: 'CHEQUE_TERCERO', number: '15024871', bank: 'ICBC', due: '2027-01-06', amount: 6300000 },
+    ])
+    expect(armado.medios.map((m) => m.cuenta)).toEqual(['Cheque Banco Galicia N° 48402461 (pago 18/01/2027)', 'E-cheq ICBC N° 15024871 (pago 06/01/2027)'])
+  })
+
   it('tcQueCierra: encuentra el T/C exacto o avisa que no hay', () => {
     expect(tcQueCierra(6369, 10191083)).not.toBeNull()
     expect(tcQueCierra(0, 100)).toBeNull()

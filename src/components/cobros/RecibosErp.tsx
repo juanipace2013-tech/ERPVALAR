@@ -88,7 +88,7 @@ export default function RecibosErp({ clienteId, version, conCliente }: { cliente
         fecha: c.fecha,
         cliente: c.cliente,
         comprobantes: c.comprobantes,
-        medios: c.medios.map((m) => ({ medio: m.medio === 'Echeqs' ? 'E-cheq' : m.medio || 'Transferencia', cuenta: m.medio === 'Echeqs' ? m.cuenta.replace(/^E-cheq /, '') : m.cuenta, importe: m.importe })),
+        medios: c.medios.map((m) => ({ medio: m.medio === 'Echeqs' ? (m.cuenta.startsWith('Cheque ') ? 'Cheque' : 'E-cheq') : m.medio || 'Transferencia', cuenta: m.medio === 'Echeqs' ? m.cuenta.replace(/^(E-cheq|Cheque) /, '') : m.cuenta, importe: m.importe })),
         retenciones: c.retenciones ?? [],
         totalAplicado: c.totalAplicado,
         totalCobrado: c.totalCobrado,

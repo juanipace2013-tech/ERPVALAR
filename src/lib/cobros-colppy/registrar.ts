@@ -148,7 +148,7 @@ export interface PedidoCobro {
   tcCobro: Record<string, number>
   /** Retenciones sufridas (IIBB con jurisdicción; Ganancias, IVA o SUSS) */
   retenciones: RetencionCobro[]
-  medios: Array<{ medio: 'Transferencia' | 'Echeqs'; cuenta: string; importe: number; banco?: string; numero?: string; fechaPago?: string }>
+  medios: Array<{ medio: 'Transferencia' | 'Echeqs'; cuenta: string; importe: number; banco?: string; numero?: string; fechaPago?: string; /** Cheque en papel (si no, e-cheq) */ fisico?: boolean }>
   descripcion: string
   /**
    * Pesos que el cliente pagó de más (+) o de menos (−) y no se reclaman (hasta
@@ -222,7 +222,7 @@ export function validarPedidoCobro(body: unknown, opts: { idsTexto?: boolean } =
         const numero = String(m?.numero ?? '').trim()
         const fechaPago = String(m?.fechaPago ?? '')
         if (!banco || !/^\d{1,15}$/.test(numero) || !/^\d{4}-\d{2}-\d{2}$/.test(fechaPago) || !Number.isFinite(importe) || importe <= 0) errores.push('E-cheq incompleto (banco, número, fecha de pago e importe)')
-        else medios.push({ medio: 'Echeqs', cuenta: '', importe: r2(importe), banco, numero, fechaPago })
+        else medios.push({ medio: 'Echeqs', cuenta: '', importe: r2(importe), banco, numero, fechaPago, ...(m?.fisico === true ? { fisico: true } : {}) })
       } else if (!cuenta || !Number.isFinite(importe) || importe <= 0) errores.push('Medio de cobro incompleto')
       else medios.push({ medio: 'Transferencia', cuenta, importe: r2(importe) })
     }
@@ -343,6 +343,7 @@ export async function registrarCobro(p: PedidoCobro, user: { id: string }): Prom
     throw new CobroError('El registro de cobros en Colppy está apagado (COBROS_COLPPY)', 'APAGADO', 503)
   }
   if (p.redondeo) throw new CobroError('El redondeo solo se puede usar con la contabilidad propia', 'VALIDACION', 422)
+  if (p.medios.some((m) => m.fisico)) throw new CobroError('El cheque físico solo se puede cargar con la contabilidad propia', 'VALIDACION', 422)
   const c = await clienteErp(p.customerId)
   const fecha = validarFechaCobro(p.fecha)
 

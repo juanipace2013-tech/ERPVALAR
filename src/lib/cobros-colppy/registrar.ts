@@ -161,6 +161,22 @@ export interface PedidoCobro {
 /** Tope del redondeo de un cobro, en pesos */
 export const TOPE_REDONDEO_COBRO = 10
 
+/**
+ * Un cheque o e-cheq se puede depositar o endosar hasta 30 días después de su
+ * fecha de pago. Si al cargarlo la fecha de pago quedó más de 25 días atrás, casi
+ * seguro está mal tipeada (típico: el año). Regla de Santiago, 30/12/2026.
+ */
+export const DIAS_ATRAS_CHEQUE = 25
+/** Mensaje si la fecha de pago es demasiado vieja para la fecha en que se carga; null si está bien */
+export function fechaChequeVieja(fechaPago: string, fechaCarga: string, numero = ''): string | null {
+  const pago = Date.parse(`${fechaPago}T00:00:00Z`)
+  const carga = Date.parse(`${fechaCarga}T00:00:00Z`)
+  if (!Number.isFinite(pago) || !Number.isFinite(carga)) return null
+  if (Math.round((carga - pago) / 86400000) <= DIAS_ATRAS_CHEQUE) return null
+  const [a, m, d] = fechaPago.split('-')
+  return `El cheque${numero ? ` N° ${numero}` : ''} tiene fecha de pago ${d}/${m}/${a}, más de ${DIAS_ATRAS_CHEQUE} días antes de la fecha del cobro. Revisá la fecha (¿el año?)`
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
@@ -222,7 +238,11 @@ export function validarPedidoCobro(body: unknown, opts: { idsTexto?: boolean } =
         const numero = String(m?.numero ?? '').trim()
         const fechaPago = String(m?.fechaPago ?? '')
         if (!banco || !/^\d{1,15}$/.test(numero) || !/^\d{4}-\d{2}-\d{2}$/.test(fechaPago) || !Number.isFinite(importe) || importe <= 0) errores.push('E-cheq incompleto (banco, número, fecha de pago e importe)')
-        else medios.push({ medio: 'Echeqs', cuenta: '', importe: r2(importe), banco, numero, fechaPago, ...(m?.fisico === true ? { fisico: true } : {}) })
+        else {
+          const vieja = fechaChequeVieja(fechaPago, String(b.fecha ?? ''), numero)
+          if (vieja) errores.push(vieja)
+          medios.push({ medio: 'Echeqs', cuenta: '', importe: r2(importe), banco, numero, fechaPago, ...(m?.fisico === true ? { fisico: true } : {}) })
+        }
       } else if (!cuenta || !Number.isFinite(importe) || importe <= 0) errores.push('Medio de cobro incompleto')
       else medios.push({ medio: 'Transferencia', cuenta, importe: r2(importe) })
     }

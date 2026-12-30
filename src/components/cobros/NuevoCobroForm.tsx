@@ -107,6 +107,14 @@ interface Medio {
 const nuevoUid = () => Math.random().toString(36).slice(2, 10)
 /** Tope del redondeo de un cobro, en pesos (el mismo que valida el servidor) */
 const TOPE_REDONDEO_COBRO = 10
+// Igual que en el servidor (cobros-colppy/registrar): fecha de pago de un cheque
+// a lo sumo 25 días antes de la fecha en que se carga
+const DIAS_ATRAS_CHEQUE = 25
+function fechaChequeVieja(fechaPago: string, fechaCarga: string): boolean {
+  const pago = Date.parse(`${fechaPago}T00:00:00Z`)
+  const carga = Date.parse(`${fechaCarga}T00:00:00Z`)
+  return Number.isFinite(pago) && Number.isFinite(carga) && Math.round((carga - pago) / 86400000) > DIAS_ATRAS_CHEQUE
+}
 
 const MEDIO_VACIO: Omit<Medio, 'uid'> = { medio: 'Transferencia', fisico: false, banco: '', numero: '', fechaPago: '', cuenta: '', importe: '', auto: false }
 
@@ -248,6 +256,8 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
         if (!m.banco.trim()) p.push('Falta el banco del e-cheq')
         if (!/^\d{1,15}$/.test(m.numero.trim())) p.push('Falta el número del e-cheq (solo dígitos)')
         if (!m.fechaPago) p.push('Falta la fecha de pago del e-cheq')
+        else if (fechaChequeVieja(m.fechaPago, fecha))
+          p.push(`El cheque ${m.numero.trim()} tiene fecha de pago ${m.fechaPago.split('-').reverse().join('/')}, más de ${DIAS_ATRAS_CHEQUE} días antes de la fecha del cobro: revisá la fecha (¿el año?)`)
       } else if (!m.cuenta) p.push('Elegí la cuenta de cada medio de cobro')
       const n = aNumero(m.importe)
       if (!Number.isFinite(n) || n <= 0) p.push('Importe inválido en un medio de cobro')

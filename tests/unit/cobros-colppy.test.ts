@@ -370,3 +370,14 @@ describe('cobro con retenciones sufridas', () => {
     expect(() => validarPedidoCobro({ ...ok, retenciones: [{ tipo: 'IIBB', jurisdiccion: 'Marte', certificado: '1', importe: 10 }] })).toThrow(CobroError)
   })
 })
+
+describe('fecha de pago de un cheque al cargarlo', () => {
+  it('acepta hasta 25 días atrás y fechas futuras; rechaza lo más viejo', async () => {
+    const { fechaChequeVieja } = await import('@/lib/cobros-colppy/registrar')
+    expect(fechaChequeVieja('2027-01-07', '2026-12-17')).toBeNull()
+    expect(fechaChequeVieja('2026-12-05', '2026-12-30')).toBeNull() // justo 25 días
+    expect(fechaChequeVieja('2026-12-04', '2026-12-30', '770')).toMatch(/N° 770 tiene fecha de pago 04\/12\/2026/)
+    // El error de tipeo real: año 2026 en vez de 2027
+    expect(fechaChequeVieja('2026-01-07', '2026-12-17', '4851')).toMatch(/más de 25 días/)
+  })
+})

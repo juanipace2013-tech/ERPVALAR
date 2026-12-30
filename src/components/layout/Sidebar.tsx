@@ -277,6 +277,12 @@ const navItems: NavItem[] = [
         roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
       },
       {
+        title: 'Contabilidad en dólares',
+        href: '/contabilidad/bimonetaria',
+        icon: DollarSign,
+        roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
+      },
+      {
         title: 'Control motor contable',
         href: '/contabilidad/motor',
         icon: Activity,

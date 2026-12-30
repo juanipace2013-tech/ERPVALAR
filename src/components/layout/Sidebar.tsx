@@ -40,6 +40,7 @@ import {
   TreePalm,
   FileBadge,
   Banknote,
+  FileSpreadsheet,
 } from 'lucide-react'
 
 interface SubNavItem {
@@ -285,6 +286,12 @@ const pantallas: NavItem[] = [
         roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
       },
       {
+        title: 'Impuestos del mes',
+        href: '/contabilidad/impuestos',
+        icon: FileSpreadsheet,
+        roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
+      },
+      {
         title: 'Contabilidad en dólares',
         href: '/contabilidad/bimonetaria',
         icon: DollarSign,
@@ -348,6 +355,7 @@ const navItems: NavItem[] = [
   grupo('Productos y stock', Package, [pantalla('/productos'), pantalla('/inventario/items'), pantalla('/herramientas/calculadora-vapor')]),
   grupo('Contabilidad', BookOpen, [
     pantalla('/contabilidad/asientos-manuales'),
+    pantalla('/contabilidad/impuestos'),
     pantalla('/contabilidad/bimonetaria'),
     pantalla('/tipo-cambio'),
     pantalla('/contabilidad/motor'),

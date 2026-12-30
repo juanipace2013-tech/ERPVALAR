@@ -89,7 +89,7 @@ import { armarReciboMotor } from '@/lib/motor/cobro'
 import { impagasDesdeMotor, pedidoGuardado, prepararCobroMotor, reciboDesdeFormulario, registrarCobroMotor, tcQueCierra, verificarCobroMotor } from '@/lib/motor/cobros'
 import { armarOrdenPagoMotor, OrdenPagoMotorError } from '@/lib/motor/pago'
 import { calcularOrdenDePagoMotor, facturasAdeudadasMotor, impagasProveedorDesdeMotor, prepararOrdenDePagoMotor, regimenDesdeFicha, registrarOrdenDePagoMotor, resolverMediosPago } from '@/lib/motor/pagos'
-import { armarCompraMotor, CompraMotorError, type CompraErp } from '@/lib/motor/compra'
+import { armarCompraMotor, CompraMotorError, fiscalCompra, type CompraErp } from '@/lib/motor/compra'
 import { enviarCompraAlMotor } from '@/lib/motor/compras'
 import { cuentasDesdeBancos, numeroYTipo } from '@/lib/motor/terceros'
 
@@ -832,6 +832,17 @@ describe('compra para el motor', () => {
     )
     expect((a.operacion.data as Fila).lines[0].net).toBe(10000)
     expect(a.total).toBe(12100)
+  })
+
+  it('manda los datos fiscales para el Libro IVA Digital (tipo, punto de venta y número)', () => {
+    expect((armarCompraMotor(compra(), 'P-1').operacion.data as Fila).fiscal).toEqual({ docType: 1, pointOfSale: 31, number: '293139' })
+    expect((armarCompraMotor(compra({ notTaxedAmount: 1000, total: 131200 }), 'P-1').operacion.data as Fila).fiscal).toEqual({ docType: 1, pointOfSale: 31, number: '293139', operation: 'N' })
+    expect(fiscalCompra('A00032-00020956', 'NC', false)).toEqual({ docType: 3, pointOfSale: 32, number: '20956' })
+    expect(fiscalCompra('B0004-00000012', 'ND', false)).toEqual({ docType: 7, pointOfSale: 4, number: '12' })
+    expect(fiscalCompra('C00002-00008109', 'FC', false)).toEqual({ docType: 11, pointOfSale: 2, number: '8109' })
+    // Sin letra o con formato raro no se inventa: la compra se registra y el Libro IVA lo avisa
+    expect(fiscalCompra('25040-57708200', 'FC', false)).toBeNull()
+    expect(fiscalCompra('FACTURA 12', 'FC', false)).toBeNull()
   })
 
   it('no gravado solo en la cabecera va como concepto NO_GRAVADO', () => {

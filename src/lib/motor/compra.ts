@@ -92,6 +92,29 @@ const netoDe = (l: Renglon) => l.net ?? bruto(l)
 /** Lo que el motor deja apartar el neto informado de cantidad × precio */
 const margen = (l: { quantity: number }) => Math.max(1, Math.ceil(l.quantity / 1000))
 
+/** Código de comprobante de ARCA según la letra y el tipo (factura, nota de débito, nota de crédito) */
+const CODIGO_COMPROBANTE: Record<string, { FC: number; ND: number; NC: number }> = {
+  A: { FC: 1, ND: 2, NC: 3 },
+  B: { FC: 6, ND: 7, NC: 8 },
+  C: { FC: 11, ND: 12, NC: 13 },
+}
+
+/**
+ * Datos fiscales de la compra para el Libro IVA Digital: tipo, punto de venta y
+ * número, sacados del número de comprobante ("A00031-00293139"). Si el número
+ * no tiene ese formato devuelve null: la compra se registra igual y el Libro
+ * IVA avisa que falta identificarla.
+ */
+export function fiscalCompra(invoiceNumber: string, tipo: 'FC' | 'ND' | 'NC', sinIva: boolean): Record<string, unknown> | null {
+  const m = invoiceNumber.trim().toUpperCase().match(/^([ABC])\s*-?\s*(\d{1,5})-(\d{1,20})$/)
+  if (!m) return null
+  const pointOfSale = Number(m[2])
+  const number = String(BigInt(m[3]))
+  if (!pointOfSale || number === '0') return null
+  // Con importes no gravados o al 0 % el Libro IVA pide el código de operación: N = no gravado
+  return { docType: CODIGO_COMPROBANTE[m[1]][tipo], pointOfSale, number, ...(sinIva ? { operation: 'N' } : {}) }
+}
+
 export interface CompraMotorArmada {
   operacion: OperacionMotor
   /** Total del comprobante en el motor, en centavos de su moneda */
@@ -248,19 +271,22 @@ export function armarCompraMotor(inv: CompraErp, proveedor: string, opciones: Op
   const descripcion = `${tipo} ${inv.invoiceNumber}${inv.supplierName ? ` · ${inv.supplierName}` : ''}`.slice(0, 200)
   const id = `ERP-FC-${inv.id}`
   const iibb = extras.filter((x) => x.kind === 'PERC_IIBB').map((x) => ({ jurisdiccion: x.jurisdiction ?? '', importe: x.amount }))
+  const sinIva = extras.some((x) => x.kind === 'NO_GRAVADO') || lines.some((l) => l.vat === '0')
+  const datosFiscales = fiscalCompra(inv.invoiceNumber, tipo, sinIva)
+  const fiscal = datosFiscales ? { fiscal: datosFiscales } : {}
 
   if (tipo === 'NC') {
     const reason = (String(inv.description ?? '').trim() || descripcion).slice(0, 200)
     const data = conOrigen
-      ? { document: opciones.documentoOrigen!, date, reference: inv.invoiceNumber, ...(inv.currency === 'USD' ? { rate } : {}), restock: opciones.conDevolucion === true, lines, taxes, reason }
-      : { party: proveedor, currency: inv.currency, date, reference: inv.invoiceNumber, rate, restock: false, lines, taxes, ...(extras.length ? { extras } : {}), reason }
+      ? { document: opciones.documentoOrigen!, date, reference: inv.invoiceNumber, ...(inv.currency === 'USD' ? { rate } : {}), restock: opciones.conDevolucion === true, lines, taxes, reason, ...fiscal }
+      : { party: proveedor, currency: inv.currency, date, reference: inv.invoiceNumber, rate, restock: false, lines, taxes, ...(extras.length ? { extras } : {}), reason, ...fiscal }
     return { operacion: { id, kind: 'purchaseCredit', data }, total, iibb, avisos }
   }
   return {
     operacion: {
       id,
       kind: 'purchase',
-      data: { party: proveedor, date, due, currency: inv.currency, rate, reference: inv.invoiceNumber, lines, taxes, extras, description: descripcion, ...(tipo === 'ND' ? { debit: true } : {}) },
+      data: { party: proveedor, date, due, currency: inv.currency, rate, reference: inv.invoiceNumber, lines, taxes, extras, description: descripcion, ...(tipo === 'ND' ? { debit: true } : {}), ...fiscal },
     },
     total,
     iibb,

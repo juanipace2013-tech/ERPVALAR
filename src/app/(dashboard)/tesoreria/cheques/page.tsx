@@ -59,6 +59,7 @@ export default function CarteraChequesPage() {
   const [error, setError] = useState<string | null>(null)
   const [estado, setEstado] = useState<'EN_CARTERA' | 'TODOS'>('EN_CARTERA')
   const [tipo, setTipo] = useState<'TODOS' | 'ECHEQ' | 'FISICO'>('TODOS')
+  const [orden, setOrden] = useState<'CERCA' | 'LEJOS' | 'IMPORTE'>('CERCA')
   const [elegidos, setElegidos] = useState<Set<string>>(new Set())
   const [cuenta, setCuenta] = useState('')
   const [fecha, setFecha] = useState(hoy)
@@ -105,8 +106,12 @@ export default function CarteraChequesPage() {
     () =>
       cheques
         .filter((c) => (estado === 'TODOS' || c.estado === 'EN_CARTERA') && (tipo === 'TODOS' || c.tipo === tipo))
-        .sort((a, b) => Number(b.estado === 'EN_CARTERA') - Number(a.estado === 'EN_CARTERA') || a.vencimiento.localeCompare(b.vencimiento)),
-    [cheques, estado, tipo]
+        .sort(
+          (a, b) =>
+            Number(b.estado === 'EN_CARTERA') - Number(a.estado === 'EN_CARTERA') ||
+            (orden === 'IMPORTE' ? b.importe - a.importe : orden === 'LEJOS' ? b.vencimiento.localeCompare(a.vencimiento) : a.vencimiento.localeCompare(b.vencimiento))
+        ),
+    [cheques, estado, tipo, orden]
   )
   const marcados = enCartera.filter((c) => elegidos.has(c.id))
   const totalMarcado = suma(marcados)
@@ -217,6 +222,19 @@ export default function CarteraChequesPage() {
                       <SelectItem value="TODOS">E-cheqs y físicos</SelectItem>
                       <SelectItem value="ECHEQ">Solo e-cheqs</SelectItem>
                       <SelectItem value="FISICO">Solo físicos</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Ordenar por</Label>
+                  <Select value={orden} onValueChange={(v) => setOrden(v as typeof orden)}>
+                    <SelectTrigger className="w-56" aria-label="Orden">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="CERCA">Vencimiento: más cercano primero</SelectItem>
+                      <SelectItem value="LEJOS">Vencimiento: más lejano primero</SelectItem>
+                      <SelectItem value="IMPORTE">Importe: mayor primero</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

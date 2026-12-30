@@ -22,6 +22,7 @@ export interface AplicacionPagoMotor {
 export type MedioPagoMotor =
   | { medio: 'Transferencia'; /** Id de la cuenta en el motor (banco o tarjeta) */ banco: string; importe: number }
   | { medio: 'Echeqs'; /** Id de la chequera en el motor */ chequera: string; /** Número del e-cheq emitido en el banco */ numero: string; /** YYYY-MM-DD */ fechaPago: string; importe: number }
+  | { medio: 'Endoso'; /** Id del cheque de terceros en el motor */ cheque: string; importe: number }
 
 export interface PedidoOrdenPagoMotor {
   idempotencyKey: string
@@ -83,9 +84,17 @@ export function armarOrdenPagoMotor(p: PedidoOrdenPagoMotor): OrdenPagoMotorArma
 
   if (!p.medios.length) errores.push('Falta el medio de pago')
   const cheques = new Set<string>()
+  const endosados = new Set<string>()
   const media = p.medios.map((m) => {
     const amount = centavos(m.importe)
     if (!(amount > 0)) errores.push('Importe inválido en un medio de pago')
+    if (m.medio === 'Endoso') {
+      if (!m.cheque) errores.push('Falta el cheque a endosar')
+      else if (endosados.has(m.cheque)) errores.push('El mismo cheque está dos veces en la orden')
+      endosados.add(m.cheque)
+      // El importe es el del cheque: el motor lo toma de la cartera
+      return { kind: 'CHEQUE_TERCERO', check: m.cheque, amount }
+    }
     if (m.medio === 'Echeqs') {
       const numero = m.numero.trim()
       if (!m.chequera) errores.push('Falta la chequera del e-cheq')
@@ -118,7 +127,8 @@ export function armarOrdenPagoMotor(p: PedidoOrdenPagoMotor): OrdenPagoMotorArma
         date: p.fecha,
         applications,
         retentions,
-        media,
+        // El cheque endosado va sin importe: el motor usa el del cheque
+        media: media.map((m) => (m.kind === 'CHEQUE_TERCERO' ? { kind: m.kind, check: m.check } : m)),
         ...(p.descripcion?.trim() ? { description: p.descripcion.trim().slice(0, 200) } : {}),
         ...(regimen ? { incomeTaxRegime: regimen } : {}),
       },

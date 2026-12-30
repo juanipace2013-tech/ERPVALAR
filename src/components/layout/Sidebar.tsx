@@ -173,6 +173,13 @@ const pantallas: NavItem[] = [
         roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
       },
       {
+        // E-cheqs y cheques físicos de clientes: depósito y control de lo que se endosa
+        title: 'Cheques en cartera',
+        href: '/tesoreria/cheques',
+        icon: Wallet,
+        roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
+      },
+      {
         title: 'Análisis',
         href: '/facturacion/analisis',
         icon: TrendingUp,
@@ -321,6 +328,7 @@ const navItems: NavItem[] = [
     pantalla('/facturacion', 'Para facturar'),
     pantalla('/facturas'),
     pantalla('/cobros'),
+    pantalla('/tesoreria/cheques'),
     pantalla('/facturacion/analisis', 'Análisis de ventas'),
   ]),
   grupo('Entregas', Truck, [

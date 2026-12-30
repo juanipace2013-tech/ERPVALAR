@@ -16,6 +16,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { normalizarNroCheque, type MedioPago } from '@/lib/pagos-proveedores/alta-pago'
+import { chequesDesdeMotor, etiquetaCheque, type ChequeCartera } from './cheques'
 import {
   OrdenPagoError,
   REGISTRANDO_VENCE_MS,
@@ -36,6 +37,7 @@ import {
 import {
   MotorError,
   idTerceroMotor,
+  motorCheques,
   motorChequeras,
   motorFicha,
   motorOperacion,
@@ -151,7 +153,9 @@ export async function prepararOrdenDePagoMotor(supplierId: string, fecha: string
     const ficha = await motorFicha(party)
     const pendientes = await motorPendientes(party)
     const bancos = await cuentasMotor()
+    const cheques = chequesDesdeMotor(await motorCheques('EN_CARTERA'))
     return {
+      cheques,
       proveedor: { id: s.id, nombre: s.legalName || s.name, cuit: s.taxId || '', colppyId: party, regimen: regimenDesdeFicha(ficha) },
       impagas: impagasProveedorDesdeMotor(pendientes),
       bancos,
@@ -306,9 +310,17 @@ export interface MedioResuelto {
 }
 
 /** Pasa los medios del formulario (cuenta por nombre) a los del motor. Función pura. */
-export function resolverMediosPago(medios: PedidoOrdenPago['medios'], cuentas: CuentaMotor[], chequeras: ChequeraMotor[]): MedioResuelto[] {
+export function resolverMediosPago(medios: PedidoOrdenPago['medios'], cuentas: CuentaMotor[], chequeras: ChequeraMotor[], cartera: ChequeCartera[] = []): MedioResuelto[] {
   const porNombre = new Map(cuentas.map((c) => [c.nombre, c]))
+  const enCartera = new Map(cartera.filter((c) => c.estado === 'EN_CARTERA').map((c) => [c.id, c]))
   return medios.map((m) => {
+    if (m.endoso) {
+      // Cheque de un cliente que se entrega al proveedor: va entero, por su importe
+      const ch = enCartera.get(m.endoso.id)
+      if (!ch) throw new OrdenPagoError('Un cheque elegido para endosar ya no está en cartera: actualizá la pantalla', 'VALIDACION', 422)
+      if (Math.abs(r2(m.importe) - ch.importe) > 0.005) throw new OrdenPagoError(`El cheque ${ch.numero} se endosa por su importe completo (${ch.importe})`, 'VALIDACION', 422)
+      return { erp: { medio: 'Endoso', cuenta: etiquetaCheque(ch), importe: ch.importe, codigo: '' }, motor: { medio: 'Endoso', cheque: ch.id, importe: ch.importe } }
+    }
     const c = porNombre.get(m.cuenta)
     if (!c) throw new OrdenPagoError(`La cuenta "${m.cuenta}" no es un banco ni una tarjeta activa en pesos del sistema contable`, 'VALIDACION', 422)
     const importe = r2(m.importe)
@@ -395,7 +407,8 @@ export async function registrarOrdenDePagoMotor(p: PedidoOrdenPago, user: { id: 
       const ficha = await motorFicha(party)
       const pendientes = await motorPendientes(party)
       const { calc, regimenTexto, aplicaciones } = await calcularOrdenDePagoMotor(party, fecha, p.pagos, pendientes, ficha, p)
-      const medios = resolverMediosPago(p.medios, await cuentasMotor(), await motorChequeras())
+      const cartera = p.medios.some((m) => m.endoso) ? chequesDesdeMotor(await motorCheques('EN_CARTERA')) : []
+      const medios = resolverMediosPago(p.medios, await cuentasMotor(), await motorChequeras(), cartera)
       await chequesNoUsados(medios.map((m) => m.erp), id)
       const armado = armarOrdenPagoMotor({
         idempotencyKey: p.idempotencyKey,

@@ -134,6 +134,8 @@ interface Medio {
   nroCheque: string
   /** Fecha de pago del e-cheq, YYYY-MM-DD */
   fechaCheque: string
+  /** Cheque de un cliente que se endosa (id en la cartera); `cuenta` lleva su descripción */
+  endosoId?: string
 }
 
 /** Plazo máximo de un e-cheq (mismo límite que el servidor) */
@@ -314,7 +316,8 @@ export default function NuevaOrdenPagoForm({
       }
       setMedios((m) => {
         const nombres = new Set(p.bancos.map((b) => b.nombre))
-        const validos = m.filter((x) => nombres.has(x.cuenta))
+        const enCartera = new Set((p.cheques ?? []).map((c) => c.id))
+        const validos = m.filter((x) => (x.endosoId ? enCartera.has(x.endosoId) : nombres.has(x.cuenta)))
         if (validos.length) return validos
         const galicia = p.bancos.find((b) => b.nombre.trim().toLowerCase() === 'cta cte galicia') ?? p.bancos[0]
         return galicia ? [{ uid: nuevoUid(), cuenta: galicia.nombre, importe: '', auto: true, echeq: false, nroCheque: '', fechaCheque: '' }] : []
@@ -440,31 +443,43 @@ export default function NuevaOrdenPagoForm({
   // Mientras llega la vista previa nueva se muestra la anterior, atenuada
   const calcMostrado = calc ?? (cargandoPreview ? ultimoCalc : null)
 
+  /** Lo que cubren los cheques de clientes que se endosan */
+  const totalEndosado = useMemo(() => r2(medios.reduce((a, m) => a + (m.endosoId ? aNumero(m.importe) : 0), 0)), [medios])
+  // El medio automático sigue a lo que queda por pagar después de los endosos
   const importeMedio = useCallback(
-    (m: Medio): number => (m.auto ? (ultimoCalc?.totalAPagar ?? NaN) : r2(aNumero(m.importe))),
-    [ultimoCalc]
+    (m: Medio): number => (m.auto ? (ultimoCalc ? Math.max(0, r2(ultimoCalc.totalAPagar - totalEndosado)) : NaN) : r2(aNumero(m.importe))),
+    [ultimoCalc, totalEndosado]
   )
-  const sumaMedios = r2(medios.reduce((a, m) => a + (Number.isFinite(importeMedio(m)) ? importeMedio(m) : 0), 0))
+  /** Medios que van en la orden: si los endosos cubren todo, el automático queda en cero y no cuenta */
+  const mediosActivos = medios.filter((m) => !(m.auto && totalEndosado > 0 && importeMedio(m) === 0))
+  const sumaMedios = r2(mediosActivos.reduce((a, m) => a + (Number.isFinite(importeMedio(m)) ? importeMedio(m) : 0), 0))
   const diferencia = totalAPagar !== null ? r2(totalAPagar - sumaMedios) : null
   const chequeCompleto = (m: Medio) =>
+    !!m.endosoId ||
     !m.echeq ||
     (NRO_CHEQUE_RE.test(m.nroCheque.trim()) && !/^0+$/.test(m.nroCheque.trim()) && !!m.fechaCheque && m.fechaCheque >= fecha && m.fechaCheque <= sumarDias(fecha, ECHEQ_MAX_DIAS))
   const mediosCompletos =
-    medios.length > 0 && medios.every((m) => !!m.cuenta && Number.isFinite(importeMedio(m)) && importeMedio(m) > 0 && chequeCompleto(m))
+    mediosActivos.length > 0 && mediosActivos.every((m) => !!m.cuenta && Number.isFinite(importeMedio(m)) && importeMedio(m) > 0 && chequeCompleto(m))
   const mediosCuadran = mediosCompletos && diferencia !== null && Math.abs(diferencia) < 0.005
 
   const cuerpoRegistro = useMemo(() => {
     if (!pedidoPreview) return null
     return {
       ...pedidoPreview,
-      medios: medios.map((m) => ({
-        cuenta: m.cuenta,
-        importe: importeMedio(m),
-        ...(m.echeq ? { cheque: { numero: m.nroCheque.trim(), fecha: m.fechaCheque } } : {}),
-      })),
+      medios: medios
+        .filter((m) => !(m.auto && totalEndosado > 0 && importeMedio(m) === 0))
+        .map((m) =>
+          m.endosoId
+            ? { cuenta: '', importe: importeMedio(m), endoso: { id: m.endosoId } }
+            : {
+                cuenta: m.cuenta,
+                importe: importeMedio(m),
+                ...(m.echeq ? { cheque: { numero: m.nroCheque.trim(), fecha: m.fechaCheque } } : {}),
+              }
+        ),
       descripcion: descripcion.trim(),
     }
-  }, [pedidoPreview, medios, importeMedio, descripcion])
+  }, [pedidoPreview, medios, importeMedio, totalEndosado, descripcion])
   const firmaRegistro = useMemo(() => (cuerpoRegistro ? JSON.stringify(cuerpoRegistro) : ''), [cuerpoRegistro])
 
   const altasHabilitadas = !!prep?.altasHabilitadas
@@ -482,7 +497,7 @@ export default function NuevaOrdenPagoForm({
             : !calc
               ? 'La vista previa tiene errores'
               : !mediosCompletos
-                ? medios.some((m) => !chequeCompleto(m))
+                ? mediosActivos.some((m) => !chequeCompleto(m))
                   ? 'Completá el número y la fecha de pago del e-cheq'
                   : 'Completá los medios de pago'
                 : !mediosCuadran
@@ -494,7 +509,9 @@ export default function NuevaOrdenPagoForm({
   const medioDeCuenta = (cuenta: string) => prep?.bancos.find((b) => b.nombre === cuenta)?.medio ?? 'Transferencia'
   const esBanco = (cuenta: string) => medioDeCuenta(cuenta) === 'Transferencia'
   /** Cómo se muestra el medio: e-cheq, transferencia o tarjeta */
-  const nombreMedio = (m: Medio) => (m.echeq && esBanco(m.cuenta) ? 'E-cheq' : medioDeCuenta(m.cuenta))
+  const nombreMedio = (m: Medio) => (m.endosoId ? 'Endoso' : m.echeq && esBanco(m.cuenta) ? 'E-cheq' : medioDeCuenta(m.cuenta))
+  /** Cheques de clientes en cartera que todavía no se eligieron en esta orden */
+  const chequesParaEndosar = (prep?.cheques ?? []).filter((c) => !medios.some((m) => m.endosoId === c.id))
 
   const fechaMin = sumarDias(hoy, -45)
   const fechaDistinta = !!prepFecha && prepFecha !== fecha
@@ -534,6 +551,16 @@ export default function NuevaOrdenPagoForm({
       const banco = prep.bancos[0]?.nombre ?? ''
       return [...fijos, { uid: nuevoUid(), cuenta: banco, importe: resto > 0 ? resto.toFixed(2) : '', auto: false, echeq: false, nroCheque: '', fechaCheque: '' }]
     })
+    tocar()
+  }
+
+  /** Suma como medio un cheque de un cliente: se entrega entero, por su importe */
+  const endosarCheque = (id: string) => {
+    const c = prep?.cheques?.find((x) => x.id === id)
+    if (!c || medios.length >= MAX_MEDIOS) return
+    const [a, me, d] = c.vencimiento.split('-')
+    const cuenta = `${c.tipo === 'FISICO' ? 'Cheque físico' : 'E-cheq'} ${c.banco} N° ${c.numero}${c.cliente ? ` de ${c.cliente}` : ''} (pago ${d}/${me}/${a})`
+    setMedios((ms) => [...ms, { uid: nuevoUid(), cuenta, importe: c.importe.toFixed(2), auto: false, echeq: false, nroCheque: '', fechaCheque: '', endosoId: c.id }])
     tocar()
   }
 
@@ -988,7 +1015,17 @@ export default function NuevaOrdenPagoForm({
                   <p className="text-sm text-red-700">{sis} no devolvió bancos ni tarjetas en pesos.</p>
                 ) : (
                   <>
-                    {medios.map((m) => (
+                    {medios.map((m) =>
+                      m.endosoId ? (
+                        <div key={m.uid} className="flex flex-wrap items-center gap-2 rounded-md border border-purple-200 bg-purple-50 px-3 py-2">
+                          <span className="w-36 text-sm font-medium text-purple-800">Endoso</span>
+                          <span className="flex-1 text-sm">{m.cuenta}</span>
+                          <span className="w-40 text-right font-mono">{formatCurrency(importeMedio(m))}</span>
+                          <Button variant="ghost" size="icon" onClick={() => quitarMedio(m.uid)} aria-label="Quitar cheque endosado" disabled={enviando}>
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ) : (
                       <div key={m.uid} className="flex flex-wrap items-center gap-2">
                         {esBanco(m.cuenta) ? (
                           <Select
@@ -1069,12 +1106,27 @@ export default function NuevaOrdenPagoForm({
                           </Button>
                         )}
                       </div>
-                    ))}
+                      )
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm">
                       <Button variant="outline" size="sm" onClick={agregarMedio} disabled={medios.length >= MAX_MEDIOS}>
                         <Plus className="mr-1 h-4 w-4" />
                         Agregar medio
                       </Button>
+                      {chequesParaEndosar.length > 0 && (
+                        <Select key={`endoso-${medios.length}`} onValueChange={endosarCheque} disabled={enviando || medios.length >= MAX_MEDIOS}>
+                          <SelectTrigger className="w-72" aria-label="Endosar un cheque de cartera">
+                            <SelectValue placeholder={`Endosar cheque de cartera (${chequesParaEndosar.length})`} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {chequesParaEndosar.map((c) => (
+                              <SelectItem key={c.id} value={c.id}>
+                                {c.tipo === 'FISICO' ? 'Físico' : 'E-cheq'} · {formatCurrency(c.importe)} · paga {c.vencimiento.split('-').reverse().join('/')} · {c.cliente ?? c.banco} · N° {c.numero}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
                       <div className="flex flex-wrap gap-6 text-right">
                         <div>
                           <p className="text-xs text-muted-foreground">Suma de medios</p>
@@ -1212,11 +1264,11 @@ export default function NuevaOrdenPagoForm({
               </div>
               <div className="border-t pt-2">
                 <p className="mb-1 text-muted-foreground">Medios</p>
-                {medios.map((m) => (
+                {mediosActivos.map((m) => (
                   <div key={m.uid} className="flex justify-between gap-4">
                     <span>
                       {nombreMedio(m)} · {m.cuenta}
-                      {m.echeq && esBanco(m.cuenta) && ` · Nº ${m.nroCheque.trim().padStart(8, '0')} · paga el ${m.fechaCheque.split('-').reverse().join('/')}`}
+                      {!m.endosoId && m.echeq && esBanco(m.cuenta) && ` · Nº ${m.nroCheque.trim().padStart(8, '0')} · paga el ${m.fechaCheque.split('-').reverse().join('/')}`}
                     </span>
                     <span className="font-mono">{formatCurrency(importeMedio(m))}</span>
                   </div>

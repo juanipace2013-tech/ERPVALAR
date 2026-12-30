@@ -230,6 +230,24 @@ export interface ChequeraMotor {
   remaining: number
   active: boolean
 }
+/** Cheque de terceros (recibido de un cliente) */
+export interface ChequeMotor {
+  id: string
+  number: string
+  bank: string
+  /** Fecha de pago, AAAA-MM-DD */
+  due: string
+  /** Centavos */
+  amount: number
+  status: 'EN_CARTERA' | 'ENDOSADO' | 'DEPOSITADO' | 'ANULADO'
+  /** Operación que lo sacó de cartera (orden de pago o depósito) */
+  disposed_by: string | null
+  type: 'ECHEQ' | 'FISICO'
+  /** De quién se recibió */
+  origin_name: string | null
+}
+export const motorCheques = (status?: ChequeMotor['status']) => motorGet<ChequeMotor[]>(`/api/checks${status ? `?status=${status}` : ''}`)
+
 export const motorChequeras = () => motorGet<ChequeraMotor[]>('/api/checkbooks')
 
 export interface EstadoOperacionMotor {

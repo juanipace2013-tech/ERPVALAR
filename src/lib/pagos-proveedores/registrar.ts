@@ -19,6 +19,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { logger } from '@/lib/logger'
 import { armarAltaPago, AltaPagoError, esPagableFase1, normalizarNroCheque, saldoImpaga, type ImpagaColppy, type MedioPago } from './alta-pago'
+import type { ChequeCartera } from '@/lib/motor/cheques'
 import { calcularRetencion78, netoDeFactura, REGIMEN_78, type CalculoRetencion, type PagoPrevioMes } from './retencion'
 import {
   colppyAltaPago,
@@ -112,6 +113,8 @@ export interface PreparacionPago {
   proveedor: { id: string; nombre: string; cuit: string; colppyId: string; regimen: RegimenProveedor }
   impagas: ImpagaParaPantalla[]
   bancos: BancoColppy[]
+  /** Cheques de clientes en cartera, para endosar (solo con la contabilidad propia) */
+  cheques?: ChequeCartera[]
   pagosDelMes: PagoPrevioMes[]
   proximoNumero: string
   altasHabilitadas: boolean
@@ -190,7 +193,7 @@ export interface PedidoOrdenPago {
   /** El usuario decidió no retener aunque el proveedor tenga régimen */
   sinRetencion: boolean
   /** `cheque` = e-cheq propio desde ese banco (número y fecha de pago YYYY-MM-DD) */
-  medios: Array<{ cuenta: string; importe: number; cheque?: { numero: string; fecha: string } }>
+  medios: Array<{ cuenta: string; importe: number; cheque?: { numero: string; fecha: string }; /** Cheque de un cliente que se endosa (id en el motor) */ endoso?: { id: string } }>
   descripcion: string
 }
 
@@ -335,7 +338,11 @@ export function validarPedidoOrdenPago(body: unknown, opts: { requiereClave: boo
       for (const m of b.medios) {
         const importe = Number(m?.importe)
         const cuenta = String(m?.cuenta ?? '').trim()
-        if (!cuenta || !Number.isFinite(importe) || importe <= 0) errores.push('Medio de pago incompleto')
+        const endoso = typeof m?.endoso?.id === 'string' ? m.endoso.id.slice(0, 120) : ''
+        if (endoso) {
+          if (!Number.isFinite(importe) || importe <= 0) errores.push('Cheque endosado sin importe')
+          else medios.push({ cuenta: '', importe, endoso: { id: endoso } })
+        } else if (!cuenta || !Number.isFinite(importe) || importe <= 0) errores.push('Medio de pago incompleto')
         else if (m?.cheque !== undefined && m?.cheque !== null) {
           const numero = String(m.cheque?.numero ?? '').trim()
           const fechaCheque = String(m.cheque?.fecha ?? '').trim()
@@ -563,6 +570,7 @@ export async function registrarOrdenDePago(p: PedidoOrdenPago, user: { id: strin
     let parameters: Record<string, unknown>
     let calc: CalculoOrdenPago
     let medios: Array<MedioPago & { codigo: string }>
+    if (p.medios.some((m) => m.endoso)) throw new OrdenPagoError('El endoso de cheques solo se puede usar con la contabilidad propia', 'VALIDACION', 422)
     try {
       // Todo fresco de Colppy
       const pc = await colppyDetalleProveedor(s.colppyId)

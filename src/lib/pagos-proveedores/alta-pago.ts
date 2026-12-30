@@ -41,7 +41,8 @@ export interface MedioPago {
    * Como los nombra la grilla de pagos de Colppy: "Transferencia" (banco),
    * "Tarjeta de Crédito" (tarjeta) o "Echeqs" (e-cheq propio emitido desde un banco)
    */
-  medio: 'Transferencia' | 'Tarjeta de Crédito' | 'Echeqs'
+  /** "Endoso": cheque de un cliente que se entrega al proveedor (solo con la contabilidad propia) */
+  medio: 'Transferencia' | 'Tarjeta de Crédito' | 'Echeqs' | 'Endoso'
   /** Nombre del banco/tarjeta en Colppy (Tesoreria/leer_origen_fondos2 → Nombre) */
   cuenta: string
   importe: number

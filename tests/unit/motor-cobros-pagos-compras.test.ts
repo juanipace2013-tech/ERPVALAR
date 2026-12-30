@@ -63,6 +63,7 @@ const motor = {
   motorPendientes: vi.fn(),
   motorBancos: vi.fn(),
   motorChequeras: vi.fn(),
+  motorCheques: vi.fn(async () => []),
   motorFicha: vi.fn(),
   motorOperacion: vi.fn(),
   motorRetGanancias: vi.fn(),
@@ -74,6 +75,7 @@ vi.mock('@/lib/motor/cliente', async (original) => ({
   motorPendientes: (...a: unknown[]) => motor.motorPendientes(...a),
   motorBancos: (...a: unknown[]) => motor.motorBancos(...a),
   motorChequeras: (...a: unknown[]) => motor.motorChequeras(...a),
+  motorCheques: (...a: unknown[]) => motor.motorCheques(...(a as [])),
   motorFicha: (...a: unknown[]) => motor.motorFicha(...a),
   motorOperacion: (...a: unknown[]) => motor.motorOperacion(...a),
   motorRetGanancias: (...a: unknown[]) => motor.motorRetGanancias(...a),
@@ -632,6 +634,13 @@ describe('orden de pago para el motor', () => {
     expect(() => resolverMediosPago([{ cuenta: 'Mercado Pago', importe: 1, cheque: { numero: '1', fecha: '2027-02-04' } }], CUENTAS, CHEQUERAS)).toThrow(/no tiene una chequera/)
     expect(() => resolverMediosPago([{ cuenta: 'Tarjeta Galicia', importe: 1, cheque: { numero: '1', fecha: '2027-02-04' } }], CUENTAS, CHEQUERAS)).toThrow(/tiene que salir de un banco/)
     expect(() => resolverMediosPago([{ cuenta: 'Cta Cte Galicia', importe: 1 }], CUENTAS, CHEQUERAS)).toThrow(/no es un banco ni una tarjeta/)
+    // Endoso de un cheque de un cliente: entero, por su importe, y solo si sigue en cartera
+    const cartera = [{ id: 'CH-1', numero: '4851', banco: 'Galicia', tipo: 'ECHEQ' as const, cliente: 'FUEGOTECNIC', vencimiento: '2027-01-07', importe: 659734.25, estado: 'EN_CARTERA' as const }]
+    const [e] = resolverMediosPago([{ cuenta: '', importe: 659734.25, endoso: { id: 'CH-1' } }], CUENTAS, CHEQUERAS, cartera)
+    expect(e.motor).toEqual({ medio: 'Endoso', cheque: 'CH-1', importe: 659734.25 })
+    expect(e.erp).toMatchObject({ medio: 'Endoso', cuenta: 'E-cheq Galicia N° 4851 de FUEGOTECNIC (pago 07/01/2027)' })
+    expect(() => resolverMediosPago([{ cuenta: '', importe: 600000, endoso: { id: 'CH-1' } }], CUENTAS, CHEQUERAS, cartera)).toThrow(/importe completo/)
+    expect(() => resolverMediosPago([{ cuenta: '', importe: 1, endoso: { id: 'CH-9' } }], CUENTAS, CHEQUERAS, cartera)).toThrow(/ya no está en cartera/)
   })
 })
 

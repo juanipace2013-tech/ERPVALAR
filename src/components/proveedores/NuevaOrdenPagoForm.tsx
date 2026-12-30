@@ -40,6 +40,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { formatCurrency } from '@/lib/utils'
+import { plazoCheque } from '@/lib/motor/plazo-cheque'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import type { CalculoOrdenPago, PreparacionPago, ResultadoOrdenPago } from '@/lib/pagos-proveedores/registrar'
 import { useMotorContable } from '@/hooks/useMotorContable'
@@ -1121,7 +1122,7 @@ export default function NuevaOrdenPagoForm({
                           <SelectContent>
                             {chequesParaEndosar.map((c) => (
                               <SelectItem key={c.id} value={c.id}>
-                                {c.tipo === 'FISICO' ? 'Físico' : 'E-cheq'} · {formatCurrency(c.importe)} · paga {c.vencimiento.split('-').reverse().join('/')} · {c.cliente ?? c.banco} · N° {c.numero}
+                                {c.tipo === 'FISICO' ? 'Físico' : 'E-cheq'} · {formatCurrency(c.importe)} · endosar hasta {plazoCheque(c.vencimiento, fecha).limite.split('-').reverse().join('/')} · {c.cliente ?? c.banco} · N° {c.numero}
                               </SelectItem>
                             ))}
                           </SelectContent>

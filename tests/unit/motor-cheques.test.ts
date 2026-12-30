@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { BancoMotor, ChequeMotor } from '@/lib/motor/cliente'
 import { armarDepositoCheques, chequesDesdeMotor, ChequesError, etiquetaCheque } from '@/lib/motor/cheques'
 import { armarOrdenPagoMotor } from '@/lib/motor/pago'
+import { plazoCheque } from '@/lib/motor/plazo-cheque'
 import { cuentasDesdeBancos } from '@/lib/motor/terceros'
 
 const CLAVE = '0b6f1c1e-5d0a-4b7e-9a57-3f1f8f2f9c11'
@@ -31,6 +32,16 @@ const CARTERA = chequesDesdeMotor([
   cheque({ id: 'OPEN-2:C', number: '48402461', amount: 66166835, due: '2027-01-18', type: 'FISICO', origin_name: 'SINFID S.A.' }),
   cheque({ id: 'OPEN-3:C', number: '19', amount: 100000, status: 'ENDOSADO', disposed_by: 'ERP-OP-x' }),
 ])
+
+describe('plazo de 30 días para endosar o depositar', () => {
+  it('con la fecha de pago cumplida sigue en plazo; avisa a 5 días y marca fuera de plazo', () => {
+    expect(plazoCheque('2026-12-16', '2026-12-30')).toEqual({ limite: '2027-01-15', diasRestantes: 16, estado: 'EN_PLAZO' })
+    expect(plazoCheque('2026-12-16', '2027-01-10').estado).toBe('POR_VENCER')
+    expect(plazoCheque('2026-12-16', '2027-01-15')).toMatchObject({ diasRestantes: 0, estado: 'POR_VENCER' })
+    expect(plazoCheque('2026-12-16', '2027-01-16').estado).toBe('VENCIDO')
+    expect(plazoCheque('2027-01-31', '2026-12-30').estado).toBe('EN_PLAZO')
+  })
+})
 
 describe('cartera de cheques', () => {
   it('pasa los cheques del motor a pesos, con tipo y de quién se recibió', () => {

@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getLocalDateString } from '@/lib/utils'
 import type { ChequeCartera } from '@/lib/motor/cheques'
+import { DIAS_AVISO_CHEQUE, DIAS_PLAZO_CHEQUE, plazoCheque } from '@/lib/motor/plazo-cheque'
 
 const imp = (n: number) => `$ ${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const fechaAr = (iso: string) => iso.split('-').reverse().join('/')
@@ -95,7 +96,10 @@ export default function CarteraChequesPage() {
   }, [cargar])
 
   const enCartera = useMemo(() => cheques.filter((c) => c.estado === 'EN_CARTERA'), [cheques])
-  const vencidos = enCartera.filter((c) => c.vencimiento <= hoy)
+  // Hasta 30 días después de la fecha de pago se pueden depositar o endosar
+  const fueraDePlazo = enCartera.filter((c) => plazoCheque(c.vencimiento, hoy).estado === 'VENCIDO')
+  const porVencer = enCartera.filter((c) => plazoCheque(c.vencimiento, hoy).estado === 'POR_VENCER')
+  const urgentes = [...fueraDePlazo, ...porVencer]
   const suma = (cs: ChequeCartera[]) => r2(cs.reduce((a, c) => a + c.importe, 0))
   const visibles = useMemo(
     () =>
@@ -177,10 +181,14 @@ export default function CarteraChequesPage() {
               nota={`${enCartera.filter((c) => c.tipo === 'FISICO').length} en cartera`}
             />
             <Tarjeta
-              titulo="Ya se pueden cobrar"
-              valor={imp(suma(vencidos))}
-              nota={`${vencidos.length} con fecha de pago cumplida, sin depositar ni endosar`}
-              alerta={vencidos.length > 0}
+              titulo="Plazo por vencer"
+              valor={imp(suma(urgentes))}
+              nota={
+                urgentes.length
+                  ? `${porVencer.length} con ${DIAS_AVISO_CHEQUE} días o menos para endosar o depositar${fueraDePlazo.length ? ` · ${fueraDePlazo.length} fuera de plazo` : ''}`
+                  : `Ninguno cerca del límite de ${DIAS_PLAZO_CHEQUE} días`
+              }
+              alerta={urgentes.length > 0}
             />
           </div>
 
@@ -256,6 +264,7 @@ export default function CarteraChequesPage() {
                     <TableHead>Banco</TableHead>
                     <TableHead>Recibido de</TableHead>
                     <TableHead>Fecha de pago</TableHead>
+                    <TableHead>Endosar o depositar hasta</TableHead>
                     <TableHead className="text-right">Importe</TableHead>
                     <TableHead>Estado</TableHead>
                   </TableRow>
@@ -263,13 +272,13 @@ export default function CarteraChequesPage() {
                 <TableBody>
                   {visibles.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                      <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                         {cargando ? 'Leyendo la cartera…' : 'No hay cheques para mostrar.'}
                       </TableCell>
                     </TableRow>
                   )}
                   {visibles.map((c) => {
-                    const cumplido = c.estado === 'EN_CARTERA' && c.vencimiento <= hoy
+                    const plazo = c.estado === 'EN_CARTERA' ? plazoCheque(c.vencimiento, hoy) : null
                     return (
                       <TableRow key={c.id} className={elegidos.has(c.id) ? 'bg-green-50' : ''}>
                         <TableCell>
@@ -283,7 +292,17 @@ export default function CarteraChequesPage() {
                         <TableCell className="font-mono">{c.numero}</TableCell>
                         <TableCell>{c.banco}</TableCell>
                         <TableCell>{c.cliente ?? '—'}</TableCell>
-                        <TableCell className={cumplido ? 'font-semibold text-red-700' : ''}>{fechaAr(c.vencimiento)}</TableCell>
+                        <TableCell>{fechaAr(c.vencimiento)}</TableCell>
+                        <TableCell>
+                          {plazo && (
+                            <span className={plazo.estado === 'VENCIDO' ? 'font-semibold text-red-700' : plazo.estado === 'POR_VENCER' ? 'font-semibold text-amber-700' : ''}>
+                              {fechaAr(plazo.limite)}
+                              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                {plazo.estado === 'VENCIDO' ? 'fuera de plazo' : plazo.diasRestantes === 0 ? 'vence hoy' : `quedan ${plazo.diasRestantes} días`}
+                              </span>
+                            </span>
+                          )}
+                        </TableCell>
                         <TableCell className="text-right font-mono">{imp(c.importe)}</TableCell>
                         <TableCell>
                           <span className={`rounded px-2 py-0.5 text-xs ${ESTADOS[c.estado].className}`}>{ESTADOS[c.estado].label}</span>

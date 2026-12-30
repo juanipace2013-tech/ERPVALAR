@@ -23,6 +23,7 @@ la base de datos local tiene datos viejos y no sirve para precios ni stock.
 | Consultar productos, clientes, stock (solo lectura) | `bash scripts/prod.sh scripts/consultar-erp.ts entrada.json` |
 | Armar un Excel con el formato de la casa | `python scripts/armar_excel.py libro.json` |
 | Crear la cotización en borrador | `bash scripts/prod.sh scripts/crear-cotizacion.ts cotizacion.json [--confirmar]` |
+| Enviar la cotización por mail (solo si Santiago lo pide) | `bash scripts/prod.sh scripts/enviar-cotizacion.ts envio.json [--confirmar]` |
 
 El formato de cada JSON está documentado en la cabecera de cada script; leerla antes del primer uso.
 Escribir los JSON con la herramienta Write y después ejecutar: en Windows un heredoc largo en Bash falla
@@ -167,9 +168,31 @@ Antes de simular, resolver con Santiago lo que el script no puede adivinar: el *
 tiene uno asignado, y el **multiplicador** si el del cliente es 1,00 pero las últimas cotizaciones usaron
 otro. Las condiciones de pago por defecto son las de la última cotización al mismo cliente.
 
-La cotización queda en estado DRAFT: no se envía al cliente desde acá.
+La cotización queda en estado DRAFT: no se envía al cliente salvo que Santiago lo pida (paso 8).
 
-### 8. Cierre
+### 8. Envío al cliente (solo si Santiago lo pide)
+
+Se envía con `scripts/enviar-cotizacion.ts`, que hace lo mismo que el botón "Enviar" del ERP: plantilla
+estándar desde ventas@, PDF de la cotización, fichas técnicas de los productos y estado DRAFT → SENT.
+No armar scripts de envío a mano ni llamar a `sendQuoteEmail` directo.
+
+**Un mail de cotización nunca sale sin el PDF de la cotización adjunto.** El 29/12/2026 salió uno solo
+con la ficha: `sendQuoteEmail` no corta si el PDF falla, manda igual. Para que no se repita:
+
+1. Correr primero **sin** `--confirmar`. La simulación genera el PDF de verdad; en `adjuntos` tiene que
+   figurar "PDF de la cotización" con su tamaño y cada ficha esperada. Si el script corta o falta un
+   adjunto, no se envía: se arregla antes.
+2. Mostrarle a Santiago destinatario, mensaje (si lleva) y adjuntos, y esperar su OK. El texto del
+   mensaje lo define él; sin mensaje va solo la plantilla.
+3. Enviar con `--confirmar`.
+4. **Verificar el mail enviado**, no la salida del script: buscarlo en Enviados de ventas@
+   (`outlook_email_search` con `mailboxOwnerEmail: "ventas@val-ar.com.ar"`, `folderName: "Sent Items"`),
+   abrirlo y comprobar que `attachments` trae el PDF `Cotizacion-VAL-...pdf` y las fichas. Recién
+   ahí decir que se envió. Si falta algo, avisarlo en el momento con el detalle exacto de qué llegó.
+
+Un reenvío es otro mail al cliente: pedir OK antes.
+
+### 9. Cierre
 
 Responder con: los archivos generados (como links), el número y link de la cotización si se creó, y una
 lista corta de lo que queda pendiente y de quién depende (cliente, proveedor, Santiago). Si conviene, un

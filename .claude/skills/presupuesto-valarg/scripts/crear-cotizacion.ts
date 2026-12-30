@@ -16,6 +16,7 @@
  *   "notas": "visible en el PDF",
  *   "notasInternas": "no visible",
  *   "validezDias": 30,
+ *   "fecha": "2027-01-04",                 // opcional: fecha de emisión (por defecto hoy)
  *   "licitacion": null,
  *   "items": [
  *     { "sku": "2232S 06", "cantidad": 39, "plazo": "60 días", "refCliente": "TAG V404 · ítem 22" },
@@ -154,8 +155,13 @@ async function main() {
       continue
     }
 
-    const ids = await prisma.$queryRaw<{ id: string }[]>`
-      SELECT id FROM products WHERE REPLACE(UPPER(sku), ' ', '') = ${String(it.sku ?? '').replace(/\s+/g, '').toUpperCase()}`
+    let ids = await prisma.$queryRaw<{ id: string; sku: string }[]>`
+      SELECT id, sku FROM products WHERE REPLACE(UPPER(sku), ' ', '') = ${String(it.sku ?? '').replace(/\s+/g, '').toUpperCase()}`
+    // "334207" (FMQ) y "3342 07" (GENEBRE) coinciden sin espacios: gana el SKU escrito exactamente igual
+    if (ids.length > 1) {
+      const exactos = ids.filter((x) => x.sku.trim().toUpperCase() === String(it.sku).trim().toUpperCase())
+      if (exactos.length === 1) ids = exactos
+    }
     if (ids.length !== 1) {
       errores.push(`Ítem ${n}: SKU "${it.sku}" ${ids.length === 0 ? 'no existe en el ERP' : 'es ambiguo'}`)
       continue
@@ -221,7 +227,13 @@ async function main() {
   }
 
   const subtotal = lineas.filter((l) => l.alternativaDe === null).reduce((s, l) => s + Number(l.data.totalPrice), 0)
-  const validUntil = new Date(Date.now() + (Number(input.validezDias) || 30) * 86400000)
+  // "fecha" (AAAA-MM-DD) opcional: fecha de emisión distinta de hoy; la validez corre desde ahí
+  let fecha: Date | null = null
+  if (input.fecha) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(input.fecha))) throw new Error('"fecha" debe ser AAAA-MM-DD')
+    fecha = new Date(`${input.fecha}T12:00:00-03:00`)
+  }
+  const validUntil = new Date((fecha?.getTime() ?? Date.now()) + (Number(input.validezDias) || 30) * 86400000)
 
   const vista = {
     modo: confirmar ? 'CREAR' : 'SIMULACIÓN (no se escribió nada)',
@@ -231,6 +243,7 @@ async function main() {
     multiplicadorDelCliente: Number(cliente.priceMultiplier),
     preciosConIVA: conIVA,
     tipoCambio: Number(tc.rate),
+    fecha: (fecha ?? new Date()).toISOString().slice(0, 10),
     validaHasta: validUntil.toISOString().slice(0, 10),
     condiciones: input.condiciones ?? null,
     items: lineas.map((l) => ({
@@ -267,6 +280,7 @@ async function main() {
           subtotal,
           total: subtotal,
           validUntil,
+          ...(fecha ? { date: fecha } : {}),
           terms: input.condiciones || null,
           notes: input.notas || null,
           internalNotes: [input.notasInternas, 'Borrador armado con Claude (skill presupuesto-valarg).']

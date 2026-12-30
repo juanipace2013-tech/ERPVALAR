@@ -169,6 +169,9 @@ export async function prepararOrdenDePagoMotor(supplierId: string, fecha: string
 
 /** Avisos genéricos del motor que no dicen nada de este pago */
 const AVISO_GENERICO = /^(Cálculo para inscriptos|Verificar los parámetros vigentes)/
+/** El motor lo manda con los importes en centavos: el ERP lo redacta de nuevo, en pesos */
+const AVISO_ACUMULADO = /^Acumulado del mes con este proveedor/
+const enPesos = (centavos: number) => `$ ${(centavos / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 interface CalculoMotor {
   calc: CalculoOrdenPago
@@ -236,7 +239,10 @@ export async function calcularOrdenDePagoMotor(
     if (sug) {
       regimenTexto = sug.regime
       baseEstePago = sug.currentBase / 100
-      avisos.push(...sug.warnings.filter((w) => !AVISO_GENERICO.test(w)))
+      avisos.push(...sug.warnings.filter((w) => !AVISO_GENERICO.test(w) && !AVISO_ACUMULADO.test(w)))
+      if (sug.priorBase || sug.priorRetained) {
+        avisos.push(`Este mes ya hubo pagos a este proveedor: base acumulada ${enPesos(sug.priorBase)} y retenido ${enPesos(sug.priorRetained)}. La retención de este pago ya descuenta lo retenido antes.`)
+      }
     }
     retencion = {
       regimen,

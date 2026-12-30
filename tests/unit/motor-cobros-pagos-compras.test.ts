@@ -609,6 +609,17 @@ describe('cálculo de la orden de pago con la retención del motor', () => {
     expect(regimenTexto).toBe(sugerencia.regime)
   })
 
+  it('con pagos previos en el mes: el aviso del acumulado va en pesos, no en centavos', async () => {
+    motor.motorRetGanancias.mockResolvedValue({
+      ...sugerencia,
+      priorBase: 5578844028,
+      priorRetained: 111128881,
+      warnings: [...sugerencia.warnings, 'Acumulado del mes con este proveedor: base previa 5578844028 y retenido previo del régimen 111128881 (centavos); la sugerencia descuenta lo ya retenido.'],
+    })
+    const { calc } = await calcular()
+    expect(calc.avisos).toEqual(['Este mes ya hubo pagos a este proveedor: base acumulada $ 55.788.440,28 y retenido $ 1.111.288,81. La retención de este pago ya descuenta lo retenido antes.'])
+  })
+
   it('retención corregida a mano y "no retener"', async () => {
     motor.motorRetGanancias.mockResolvedValue(sugerencia)
     const manual = await calcular({ retencionManual: 10000, sinRetencion: false })

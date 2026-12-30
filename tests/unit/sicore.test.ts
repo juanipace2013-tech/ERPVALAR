@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { archivoSicore, largoRegistroSicore, lineaSicore, problemasSicore, rangoSicore, type RetencionSicore } from '@/lib/pagos-proveedores/sicore'
+import { archivoSicore, archivoSujetosSicore, largoRegistroSicore, lineaSicore, lineaSujetoSicore, problemasSicore, problemasSujetoSicore, provinciaSicore, rangoSicore, type RetencionSicore } from '@/lib/pagos-proveedores/sicore'
 
 const r: RetencionSicore = { fecha: '2027-01-05', numeroOp: '0001-00005610', importeComprobante: 21665336.3, regimen: '78', base: 17905236.61, retencion: 353624.73, cuit: '30-65157075-8' }
 
@@ -53,5 +53,32 @@ describe('archivo de retenciones para SICORE', () => {
     expect(rangoSicore('2027-02', '2')).toEqual({ desde: '2027-02-16', hasta: '2027-02-28' })
     expect(rangoSicore('2028-02', 'mes')).toEqual({ desde: '2028-02-01', hasta: '2028-02-29' })
     expect(() => rangoSicore('2027-13', 'mes')).toThrow()
+  })
+})
+
+describe('archivo de sujetos retenidos para SICORE', () => {
+  it('el ejemplo del instructivo de AFIP sale igual', () => {
+    const l = lineaSujetoSicore({ cuit: '20-19256175-8', razonSocial: 'Juan Perez 7', domicilio: 'Calle 7', localidad: 'Localidad', provincia: 'Buenos Aires', codigoPostal: '1439' })
+    expect(l).toBe('20192561758JUAN PEREZ 7        CALLE 7             LOCALIDAD           011439    80')
+    expect(l).toHaveLength(83)
+  })
+
+  it('sin acentos, recortado al ancho y con el código de provincia', () => {
+    const l = lineaSujetoSicore({ cuit: '30651570758', razonSocial: 'GENEBRE DE ARGENTINA S.A.', domicilio: 'Av. Córdoba 1234 Piso 5º', localidad: 'Ciudad Autónoma de Buenos Aires', provincia: 'CABA', codigoPostal: 'C1055AAB' })
+    expect(l).toHaveLength(83)
+    expect(l.slice(11, 31)).toBe('GENEBRE DE ARGENTINA')
+    expect(l.slice(31, 51)).toBe('AV. CORDOBA 1234 PIS')
+    expect(l.slice(71, 73)).toBe('00')
+    expect(l.slice(73, 81)).toBe('C1055AAB')
+    expect(provinciaSicore('Córdoba')).toBe('03')
+    expect(provinciaSicore('Tierra del Fuego')).toBe('24')
+    expect(provinciaSicore('Narnia')).toBeNull()
+  })
+
+  it('un registro por CUIT y aviso de lo que falta', () => {
+    const s = { cuit: '30651570758', razonSocial: 'GENEBRE', domicilio: null, localidad: '', provincia: null, codigoPostal: null }
+    expect(archivoSujetosSicore([s, s]).split('\r\n')).toHaveLength(2)
+    expect(problemasSujetoSicore(s)).toEqual(['sin domicilio', 'sin localidad', 'sin provincia reconocida', 'sin código postal'])
+    expect(() => lineaSujetoSicore({ ...s, cuit: '123' })).toThrow(/CUIT/)
   })
 })

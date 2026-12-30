@@ -113,3 +113,99 @@ export function rangoSicore(periodo: string, tramo: '1' | '2' | 'mes'): { desde:
   const fin = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate()
   return { desde: `${periodo}-${tramo === '2' ? '16' : '01'}`, hasta: `${periodo}-${tramo === '1' ? '15' : String(fin).padStart(2, '0')}` }
 }
+
+// ── Sujetos retenidos (padrón de SICORE) ────────────────────────────────────
+
+/**
+ * Archivo para IMPORTAR SUJETOS RETENIDOS (punto 4.3.1.2 del instructivo):
+ *   N° de documento 11 · Razón social 20 · Domicilio fiscal 20 · Localidad 20 ·
+ *   Código de provincia 2 · Código postal 8 · Tipo de documento 2 (80 = CUIT)
+ * SICORE controla los repetidos: se puede importar el mismo proveedor más de una vez.
+ */
+export interface SujetoSicore {
+  cuit: string
+  razonSocial: string
+  domicilio?: string | null
+  localidad?: string | null
+  provincia?: string | null
+  codigoPostal?: string | null
+}
+
+/** Códigos de provincia de SICORE */
+const PROVINCIAS: Array<[RegExp, string]> = [
+  [/CABA|CAPITAL FEDERAL|CIUDAD AUTONOMA|C\.?A\.?B\.?A/, '00'],
+  [/BUENOS AIRES|BS\.? ?AS/, '01'],
+  [/CATAMARCA/, '02'],
+  [/CORDOBA/, '03'],
+  [/CORRIENTES/, '04'],
+  [/ENTRE RIOS/, '05'],
+  [/JUJUY/, '06'],
+  [/MENDOZA/, '07'],
+  [/LA RIOJA/, '08'],
+  [/SALTA/, '09'],
+  [/SAN JUAN/, '10'],
+  [/SAN LUIS/, '11'],
+  [/SANTA FE/, '12'],
+  [/SANTIAGO DEL ESTERO/, '13'],
+  [/TUCUMAN/, '14'],
+  [/CHACO/, '16'],
+  [/CHUBUT/, '17'],
+  [/FORMOSA/, '18'],
+  [/MISIONES/, '19'],
+  [/NEUQUEN/, '20'],
+  [/LA PAMPA/, '21'],
+  [/RIO NEGRO/, '22'],
+  [/SANTA CRUZ/, '23'],
+  [/TIERRA DEL FUEGO/, '24'],
+]
+
+/** Mayúsculas sin acentos ni símbolos fuera de ASCII (el archivo es texto plano) */
+export function textoSicore(v: string | null | undefined): string {
+  return String(v ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7e]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase()
+}
+
+/** Código de provincia de SICORE; null si no se reconoce */
+export function provinciaSicore(v: string | null | undefined): string | null {
+  const t = textoSicore(v)
+  if (!t) return null
+  return PROVINCIAS.find(([re]) => re.test(t))?.[1] ?? null
+}
+
+/** Datos que le faltan al sujeto para entrar completo al padrón (vacío = está bien) */
+export function problemasSujetoSicore(s: SujetoSicore): string[] {
+  const p: string[] = []
+  if (String(s.cuit ?? '').replace(/\D/g, '').length !== 11) p.push('sin CUIT de 11 dígitos')
+  if (!textoSicore(s.razonSocial)) p.push('sin razón social')
+  if (!textoSicore(s.domicilio)) p.push('sin domicilio')
+  if (!textoSicore(s.localidad)) p.push('sin localidad')
+  if (provinciaSicore(s.provincia) === null) p.push('sin provincia reconocida')
+  if (!textoSicore(s.codigoPostal)) p.push('sin código postal')
+  return p
+}
+
+export function lineaSujetoSicore(s: SujetoSicore): string {
+  const cuit = String(s.cuit ?? '').replace(/\D/g, '')
+  if (cuit.length !== 11) throw new Error(`${s.razonSocial || 'Proveedor'}: sin CUIT de 11 dígitos`)
+  return [cuit, izq(textoSicore(s.razonSocial), 20), izq(textoSicore(s.domicilio), 20), izq(textoSicore(s.localidad), 20), provinciaSicore(s.provincia) ?? '01', izq(textoSicore(s.codigoPostal), 8), '80'].join('')
+}
+
+/** Un registro por CUIT (sin repetir), por razón social, con CR+LF */
+export function archivoSujetosSicore(ss: SujetoSicore[]): string {
+  const vistos = new Set<string>()
+  return [...ss]
+    .sort((a, b) => textoSicore(a.razonSocial).localeCompare(textoSicore(b.razonSocial)))
+    .filter((s) => {
+      const c = String(s.cuit ?? '').replace(/\D/g, '')
+      if (vistos.has(c)) return false
+      vistos.add(c)
+      return true
+    })
+    .map((s) => lineaSujetoSicore(s) + '\r\n')
+    .join('')
+}

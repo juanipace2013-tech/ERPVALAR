@@ -22,6 +22,8 @@ interface Fila {
   base: number
   retencion: number
   problemas: string[]
+  /** Datos de domicilio que le faltan al proveedor para el padrón de SICORE */
+  faltantesPadron: string[]
 }
 
 const fechaCorta = (s: string) => {
@@ -71,7 +73,7 @@ export function SicoreRetenciones() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="mr-auto">
             <h2 className="font-semibold">Retenciones de Ganancias para SICORE</h2>
-            <p className="text-xs text-muted-foreground">Las retenidas en las órdenes de pago del período. El archivo se importa en SICORE con el formato estándar.</p>
+            <p className="text-xs text-muted-foreground">Las retenidas en las órdenes de pago del período. En SICORE se importan primero los proveedores y después las retenciones, una sola vez cada archivo.</p>
           </div>
           <div>
             <label className="block text-[11px] text-muted-foreground">Mes</label>
@@ -90,12 +92,20 @@ export function SicoreRetenciones() {
             Ver
           </Button>
           {vigente && vigente.filas.length > 0 && conProblemas.length === 0 && (
-            <Button asChild>
-              <a href={url}>
-                <Download className="mr-2 h-4 w-4" />
-                Descargar archivo
-              </a>
-            </Button>
+            <>
+              <Button asChild variant="outline" title="Padrón de los proveedores retenidos: se importa primero">
+                <a href={`${url}&archivo=sujetos`}>
+                  <Download className="mr-2 h-4 w-4" />
+                  1. Proveedores
+                </a>
+              </Button>
+              <Button asChild title="Retenciones del período: se importa después de los proveedores">
+                <a href={url}>
+                  <Download className="mr-2 h-4 w-4" />
+                  2. Retenciones
+                </a>
+              </Button>
+            </>
           )}
         </div>
 
@@ -128,6 +138,9 @@ export function SicoreRetenciones() {
                     <TableCell>
                       {f.proveedor}
                       {f.problemas.length > 0 && <div className="text-xs text-amber-800">{f.problemas.join(' · ')}</div>}
+                      {f.problemas.length === 0 && f.faltantesPadron?.length > 0 && (
+                        <div className="text-xs text-muted-foreground">Para el padrón de SICORE le falta: {f.faltantesPadron.join(', ').replace(/sin /g, '')}</div>
+                      )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-mono">{f.cuit}</TableCell>
                     <TableCell>{f.regimen || '—'}</TableCell>

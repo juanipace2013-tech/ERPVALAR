@@ -1,5 +1,7 @@
 /**
- * GET /api/pagos-proveedores/sicore?periodo=AAAA-MM&tramo=1|2|mes[&formato=json][&impuesto=3]
+ * GET /api/pagos-proveedores/sicore?periodo=AAAA-MM&tramo=1|2|mes[&formato=json][&impuesto=3][&archivo=sujetos]
+ * archivo=sujetos: el padrón de los proveedores retenidos en el período, para
+ * importar en SICORE antes que las retenciones.
  * Retenciones de Ganancias practicadas en las órdenes de pago REGISTRADAS del
  * período, como archivo de texto para importar en SICORE (o como JSON, para
  * la vista previa). Solo lectura. Ver src/lib/pagos-proveedores/sicore.ts.
@@ -9,7 +11,7 @@ import { auth } from '@/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireRole, ROLES } from '@/lib/authz'
-import { archivoSicore, problemasSicore, rangoSicore, type RetencionSicore } from '@/lib/pagos-proveedores/sicore'
+import { archivoSicore, archivoSujetosSicore, problemasSicore, problemasSujetoSicore, rangoSicore, type RetencionSicore, type SujetoSicore } from '@/lib/pagos-proveedores/sicore'
 
 export async function GET(req: NextRequest) {
   const session = await auth()
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
       paymentDate: { gte: new Date(`${rango.desde}T00:00:00Z`), lte: new Date(`${rango.hasta}T00:00:00Z`) },
     },
     orderBy: [{ paymentDate: 'asc' }, { paymentNumber: 'asc' }],
-    include: { supplier: { select: { name: true, legalName: true, taxId: true } }, applications: { select: { netAmount: true } } },
+    include: { supplier: { select: { name: true, legalName: true, taxId: true, address: true, city: true, province: true, postalCode: true } }, applications: { select: { netAmount: true } } },
   })
 
   const filas = ordenes.map((o) => {
@@ -49,12 +51,21 @@ export async function GET(req: NextRequest) {
       retencion: Number(o.retentionAmount),
       cuit: o.supplier.taxId ?? '',
     }
-    return { id: o.id, proveedor: o.supplier.legalName || o.supplier.name, ...r, problemas: problemasSicore(r) }
+    const sujeto: SujetoSicore = { cuit: r.cuit, razonSocial: o.supplier.legalName || o.supplier.name, domicilio: o.supplier.address, localidad: o.supplier.city, provincia: o.supplier.province, codigoPostal: o.supplier.postalCode }
+    return { id: o.id, proveedor: sujeto.razonSocial, ...r, problemas: problemasSicore(r), sujeto, faltantesPadron: problemasSujetoSicore(sujeto) }
   })
   const buenas = filas.filter((f) => !f.problemas.length)
   const total = Math.round(buenas.reduce((a, f) => a + f.retencion, 0) * 100) / 100
 
-  if (sp.get('formato') === 'json') return NextResponse.json({ ...rango, filas, total })
+  if (sp.get('formato') === 'json') return NextResponse.json({ ...rango, filas: filas.map((f) => ({ ...f, sujeto: undefined })), total })
+
+  const sufijo = `${periodo}${tramo === 'mes' ? '' : `-q${tramo}`}`
+  if (sp.get('archivo') === 'sujetos') {
+    const conCuit = filas.filter((f) => f.sujeto.cuit.replace(/\D/g, '').length === 11)
+    return new NextResponse(archivoSujetosSicore(conCuit.map((f) => f.sujeto)), {
+      headers: { 'Content-Type': 'text/plain; charset=us-ascii', 'Content-Disposition': `attachment; filename="SICORE-sujetos-${sufijo}.txt"` },
+    })
+  }
 
   const conProblemas = filas.filter((f) => f.problemas.length)
   if (conProblemas.length) {
@@ -64,6 +75,6 @@ export async function GET(req: NextRequest) {
     )
   }
   const texto = archivoSicore(buenas, { anchoImpuesto: sp.get('impuesto') === '3' ? 3 : 4 })
-  const nombre = `SICORE-ganancias-${periodo}${tramo === 'mes' ? '' : `-q${tramo}`}.txt`
+  const nombre = `SICORE-ganancias-${sufijo}.txt`
   return new NextResponse(texto, { headers: { 'Content-Type': 'text/plain; charset=us-ascii', 'Content-Disposition': `attachment; filename="${nombre}"` } })
 }

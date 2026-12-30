@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatCurrency } from '@/lib/utils'
+import { SicoreRetenciones } from '@/components/proveedores/SicoreRetenciones'
 
 interface OrdenListado {
   id: string
@@ -93,6 +94,8 @@ export default function PagosProveedoresPage() {
       </div>
 
       {error && <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
+
+      <SicoreRetenciones />
 
       <Card>
         <CardContent className="p-0">

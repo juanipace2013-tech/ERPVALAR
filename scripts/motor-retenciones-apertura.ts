@@ -21,18 +21,20 @@ import { prisma } from '@/lib/prisma'
 import { colppyDetalleProveedor, colppyImpagasProveedor, colppyNetosFacturas } from '@/lib/pagos-proveedores/colppy-pagos'
 import { idTerceroMotor, motorFicha, motorPendientes, motorPost, motorSalud, type FichaMotor } from '@/lib/motor/cliente'
 import { numeroYTipo } from '@/lib/motor/terceros'
+import { motorRegimenesGanancias } from '@/lib/motor/regimen-ganancias'
 import { baseRetencionApertura, fichaConRegimen, mismaFactura } from '@/lib/motor/retenciones-apertura'
 
 const APPLY = process.argv.includes('--apply')
 const iCuit = process.argv.indexOf('--cuit')
 const SOLO_CUIT = iCuit > -1 ? String(process.argv[iCuit + 1] ?? '').replace(/\D/g, '') : ''
 const ACTOR = 'motor-retenciones-apertura'
-/** Regímenes que el motor sabe calcular (tabla retention_regimes) */
-const REGIMENES = new Set(['78', '30', '31'])
 
 async function main() {
   const salud = await motorSalud()
   console.log(`Motor: ${process.env.MOTOR_URL || 'http://127.0.0.1:4317'} · base ${salud.db}${APPLY ? '' : ' · SOLO MUESTRA (sin --apply)'}`)
+
+  /** Regímenes que el motor sabe calcular (los lee de su tabla) */
+  const REGIMENES = new Set((await motorRegimenesGanancias()).map((r) => String(r.code)))
 
   const proveedores = await prisma.supplier.findMany({
     where: { colppyId: { not: null }, taxId: { not: null } },

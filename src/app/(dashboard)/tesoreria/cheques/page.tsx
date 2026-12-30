@@ -308,8 +308,12 @@ export default function CarteraChequesPage() {
                           </Badge>
                         </TableCell>
                         <TableCell className="font-mono">{c.numero}</TableCell>
-                        <TableCell>{c.banco}</TableCell>
-                        <TableCell>{c.cliente ?? '—'}</TableCell>
+                        <TableCell className="max-w-[170px] truncate" title={c.banco}>
+                          {c.banco}
+                        </TableCell>
+                        <TableCell className="max-w-[230px] truncate" title={c.cliente ?? ''}>
+                          {c.cliente ?? '—'}
+                        </TableCell>
                         <TableCell>{fechaAr(c.vencimiento)}</TableCell>
                         <TableCell>
                           {plazo && (
@@ -321,7 +325,7 @@ export default function CarteraChequesPage() {
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right font-mono">{imp(c.importe)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-mono">{imp(c.importe)}</TableCell>
                         <TableCell>
                           <span className={`rounded px-2 py-0.5 text-xs ${ESTADOS[c.estado].className}`}>{ESTADOS[c.estado].label}</span>
                         </TableCell>

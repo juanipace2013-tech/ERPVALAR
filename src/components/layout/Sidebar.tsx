@@ -57,7 +57,8 @@ interface NavItem {
   subItems?: SubNavItem[]
 }
 
-const navItems: NavItem[] = [
+/** Todas las pantallas del menú, con su ícono y roles. El orden y los grupos se arman en GRUPOS. */
+const pantallas: NavItem[] = [
   {
     title: 'Dashboard',
     href: '/dashboard',
@@ -292,10 +293,65 @@ const navItems: NavItem[] = [
   },
 ]
 
+/** Una pantalla por su ruta, buscándola entre los ítems y sus subítems */
+function pantalla(href: string, titulo?: string): SubNavItem {
+  for (const p of pantallas) {
+    const hallada = p.href === href ? p : p.subItems?.find((x) => x.href === href)
+    if (hallada) return { title: titulo ?? hallada.title, href, icon: hallada.icon, roles: hallada.roles }
+  }
+  throw new Error(`Menú: no existe la pantalla ${href}`)
+}
+
+const grupo = (title: string, icon: NavItem['icon'], subItems: SubNavItem[]): NavItem => ({
+  title,
+  icon,
+  roles: [...new Set(subItems.flatMap((x) => x.roles))],
+  subItems,
+})
+const suelta = (href: string, titulo?: string): NavItem => pantalla(href, titulo)
+
+/** El menú como se ve: pocas entradas arriba y el resto agrupado por tarea */
+const navItems: NavItem[] = [
+  suelta('/dashboard'),
+  suelta('/clientes'),
+  suelta('/cotizaciones'),
+  grupo('Ventas', TrendingUp, [pantalla('/exiros'), pantalla('/leads'), pantalla('/analisis-crediticio'), pantalla('/comisiones')]),
+  grupo('Mercado Libre', Store, [pantalla('/mercadolibre/preguntas'), pantalla('/mercadolibre/publicaciones'), pantalla('/mercadolibre/facturacion')]),
+  grupo('Facturación', Receipt, [
+    pantalla('/facturacion', 'Para facturar'),
+    pantalla('/facturas'),
+    pantalla('/cobros'),
+    pantalla('/facturacion/analisis', 'Análisis de ventas'),
+  ]),
+  grupo('Entregas', Truck, [
+    pantalla('/remitos', 'Remitos'),
+    pantalla('/remitos/certificados'),
+    pantalla('/certificados', 'Certificados de calibración'),
+    pantalla('/logistica/rutas'),
+    pantalla('/logistica/entregas'),
+    pantalla('/logistica/retiros'),
+  ]),
+  grupo('Compras', Building2, [
+    pantalla('/proveedores', 'Proveedores'),
+    pantalla('/proveedores/ordenes-compra'),
+    pantalla('/proveedores/facturas-compra'),
+    pantalla('/proveedores/pagos'),
+  ]),
+  grupo('Productos y stock', Package, [pantalla('/productos'), pantalla('/inventario/items'), pantalla('/herramientas/calculadora-vapor')]),
+  grupo('Contabilidad', BookOpen, [
+    pantalla('/contabilidad/asientos-manuales'),
+    pantalla('/contabilidad/bimonetaria'),
+    pantalla('/tipo-cambio'),
+    pantalla('/contabilidad/motor'),
+  ]),
+  grupo('Personal', Users, [pantalla('/vacaciones'), pantalla('/viandas')]),
+]
+
 export function Sidebar() {
   const pathname = usePathname()
   const { data: session } = useSession()
-  const [expandedItems, setExpandedItems] = useState<string[]>([])
+  /** Grupos abiertos o cerrados a mano; el resto se abre solo si contiene la pantalla actual */
+  const [gruposTocados, setGruposTocados] = useState<Record<string, boolean>>({})
   const [exirosNuevas, setExirosNuevas] = useState(0)
   const [mlPendientes, setMlPendientes] = useState(0)
 
@@ -323,23 +379,21 @@ export function Sidebar() {
   // )
   const visibleItems = navItems
 
-  const toggleExpand = (title: string) => {
-    setExpandedItems((prev) =>
-      prev.includes(title)
-        ? prev.filter((item) => item !== title)
-        : [...prev, title]
-    )
-  }
+  const toggleExpand = (title: string, abierto: boolean) => setGruposTocados((prev) => ({ ...prev, [title]: !abierto }))
+
+  /** Pendientes que se muestran al lado de una pantalla */
+  const pendientes = (href?: string) => (href === '/exiros' ? exirosNuevas : href === '/mercadolibre/preguntas' ? mlPendientes : 0)
 
   return (
     <aside className="w-64 shrink-0 border-r border-blue-200 dark:border-gray-700 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm shadow-sm overflow-y-auto">
       <nav className="space-y-1 p-4">
         {visibleItems.map((item) => {
           const Icon = item.icon
-          const isExpanded = expandedItems.includes(item.title)
           const hasSubItems = item.subItems && item.subItems.length > 0
           const isActive = pathname === item.href
-          const isParentActive = hasSubItems && item.subItems!.some(sub => pathname.startsWith(sub.href))
+          const isParentActive = !!hasSubItems && item.subItems!.some((sub) => pathname === sub.href || pathname.startsWith(sub.href + '/'))
+          const isExpanded = gruposTocados[item.title] ?? isParentActive
+          const pendientesGrupo = (item.subItems ?? []).reduce((a, x) => a + pendientes(x.href), 0)
 
           // TODO: Re-habilitar filtro por roles cuando se definan permisos
           // const visibleSubItems = hasSubItems
@@ -354,7 +408,7 @@ export function Sidebar() {
               {hasSubItems && visibleSubItems.length > 0 ? (
                 <>
                   <button
-                    onClick={() => toggleExpand(item.title)}
+                    onClick={() => toggleExpand(item.title, isExpanded)}
                     className={cn(
                       'w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200',
                       isParentActive
@@ -364,9 +418,9 @@ export function Sidebar() {
                   >
                     <Icon className="h-5 w-5" />
                     <span className="flex-1 text-left">{item.title}</span>
-                    {item.title === 'Mercado Libre' && mlPendientes > 0 && (
+                    {pendientesGrupo > 0 && (
                       <span className="inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold min-w-[1.25rem] bg-blue-600 text-white">
-                        {mlPendientes}
+                        {pendientesGrupo}
                       </span>
                     )}
                     {isExpanded ? (
@@ -408,14 +462,14 @@ export function Sidebar() {
                           >
                             <SubIcon className="h-4 w-4" />
                             <span className="flex-1">{subItem.title}</span>
-                            {subItem.href === '/mercadolibre/preguntas' && mlPendientes > 0 && (
+                            {pendientes(subItem.href) > 0 && (
                               <span
                                 className={cn(
                                   'inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold min-w-[1.25rem]',
                                   isSubActive ? 'bg-white/20 text-white' : 'bg-blue-600 text-white'
                                 )}
                               >
-                                {mlPendientes}
+                                {pendientes(subItem.href)}
                               </span>
                             )}
                           </Link>

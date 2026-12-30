@@ -113,6 +113,11 @@ function tipoComprobante(d: DocFiscal): string {
   const base = d.reversal ? 'ANU' : d.side === 'sales' ? (d.credit ? 'NCV' : 'FAV') : d.credit ? 'NCC' : 'FAC'
   return letra ? `${base}-${letra}` : base
 }
+/** CUIT con guiones, como lo muestra Colppy: 30-65157075-8 */
+export function cuitConGuiones(cuit: string): string {
+  const d = cuit.replace(/\D/g, '')
+  return d.length === 11 ? `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}` : cuit
+}
 const alicuota = (vat: string) => (Number.isFinite(Number(vat)) ? Number(vat) : 0)
 const deExtra = (d: DocFiscal, kind: string) => d.extras.filter((x) => x.kind === kind)
 const noGravado = (d: DocFiscal) => suma(deExtra(d, 'NO_GRAVADO').map((x) => x.amount)) + suma(d.taxes.filter((t) => alicuota(t.vat) === 0).map((t) => t.base))
@@ -247,7 +252,7 @@ export function hojaPercepcionesIibb(d: ImpuestosMes): Hoja {
   const filas = percIibb(d).map(({ doc, jurisdiccion, importe }) => ({
     jurisdiccion,
     importe,
-    celdas: [doc.date, partirReferencia(doc.reference).numero, doc.party, doc.cuit, pesos(doc.total), jurisdiccion || 'Sin jurisdicción', pesos(importe)] as Celda[],
+    celdas: [doc.date, partirReferencia(doc.reference).numero, doc.party, cuitConGuiones(doc.cuit), pesos(doc.total), jurisdiccion || 'Sin jurisdicción', pesos(importe)] as Celda[],
   }))
   return hojaPorJurisdiccion('IIBB Sufridas', 'Percepciones Sufridas Ingresos Brutos', d, ['Fecha Factura', 'Nro. Factura', 'Razón Social', 'CUIT', 'Total Factura', 'Jurisdicción', 'Importe Percibido'], filas, [14, 18, 40, 16, 16, 22, 18])
 }
@@ -257,7 +262,7 @@ export function hojaRetencionesIibb(d: ImpuestosMes, side: RetFiscal['side'] = '
   const filas = retDe(d, side, 'RET_IIBB').map((r) => ({
     jurisdiccion: r.jurisdiction,
     importe: r.amount,
-    celdas: [r.date, r.number, r.party, r.cuit, pesos(r.total), r.jurisdiction || 'Sin jurisdicción', r.certificate, pesos(r.amount)] as Celda[],
+    celdas: [r.date, r.number, r.party, cuitConGuiones(r.cuit), pesos(r.total), r.jurisdiction || 'Sin jurisdicción', r.certificate, pesos(r.amount)] as Celda[],
   }))
   return hojaPorJurisdiccion(
     sufridas ? 'IIBB Sufridas' : 'IIBB Emitidas',
@@ -276,7 +281,7 @@ function hojaRetenciones(nombre: string, t: string, d: ImpuestosMes, side: RetFi
   const filas: Celda[][] = [
     ...titulo(t, d),
     [sufridas ? 'Fecha Cobro' : 'Fecha Pago', sufridas ? 'Nro. Recibo' : 'Nro. OP', 'Razón Social', 'CUIT', sufridas ? 'Total Cobrado' : 'Total Pago', ...(conRegimen ? ['Régimen'] : []), 'Nro. Certificado', 'Importe Retenido'],
-    ...rs.map((r) => [r.date, r.number, r.party, r.cuit, pesos(r.total), ...(conRegimen ? [r.regime] : []), r.certificate, pesos(r.amount)]),
+    ...rs.map((r) => [r.date, r.number, r.party, cuitConGuiones(r.cuit), pesos(r.total), ...(conRegimen ? [r.regime] : []), r.certificate, pesos(r.amount)]),
     [...Array(conRegimen ? 6 : 5).fill(null), 'Total', pesos(suma(rs.map((r) => r.amount)))],
   ]
   return { nombre, filas, anchos: conRegimen ? [14, 16, 40, 16, 16, 12, 22, 18] : [14, 16, 40, 16, 16, 22, 18], encabezado: 5 }
@@ -310,7 +315,7 @@ export function hojaIva(d: ImpuestosMes, side: DocFiscal['side']): Hoja {
       const r = renglones[i]
       const j = jurisdicciones[i]
       const primero = i === 0
-      const comunes: Celda[] = [tipoComprobante(doc), partirReferencia(doc.reference).numero, doc.cuit, doc.party, condicionCorta(doc.vatCondition), r ? pesos(r.base) : null, r ? r.tasa : null, r ? pesos(r.iva) : null]
+      const comunes: Celda[] = [tipoComprobante(doc), partirReferencia(doc.reference).numero, cuitConGuiones(doc.cuit), doc.party, condicionCorta(doc.vatCondition), r ? pesos(r.base) : null, r ? r.tasa : null, r ? pesos(r.iva) : null]
       const iibb: Celda[] = [j ? j.jurisdiction || 'Sin jurisdicción' : null, j ? pesos(j.amount) : primero ? 0 : null]
       const percepcionIva: Celda = primero ? pesos(percIva) : null
       const totalDoc: Celda = primero ? pesos(doc.total) : null

@@ -88,6 +88,12 @@ describe('impuestos del mes', () => {
     expect(filas.at(-1)).toEqual([null, null, null, null, null, 'Total', 27790])
   })
 
+  it('muestra el CUIT con guiones aunque el motor lo tenga sin ellos', () => {
+    const mes: ImpuestosMes = { ...MES, documents: [doc({ id: 'C1', cuit: '30651570758', total: 100, extras: [{ kind: 'PERC_IIBB', jurisdiction: 'CABA', amount: 100 }] })] }
+    expect(hojaPercepcionesIibb(mes).filas[5][3]).toBe('30-65157075-8')
+    expect(hojaIva(mes, 'purchases').filas[5][4]).toBe('30-65157075-8')
+  })
+
   it('el Excel de retenciones de IIBB lleva el certificado y el total por jurisdicción', () => {
     const filas = hojaRetencionesIibb(MES).filas
     expect(filas[5]).toEqual(['2027-01-10', '0001-00013200', 'CLIENTE SA', '30-71056503-8', 726000, 'Santa Fe', '0001-51770', 3000])

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { RegimenGanancias } from '@/components/proveedores/RegimenGanancias'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -466,6 +467,8 @@ export default function SupplierDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <RegimenGanancias supplierId={supplierId} />
 
       {/* Tabs */}
       <Card className="border-blue-200">

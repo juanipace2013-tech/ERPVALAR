@@ -85,6 +85,10 @@ export interface ImpagaCobroPantalla {
   cobrable: boolean
   motivoNoCobrable: string | null
   descripcion: string
+  /** Solo con el motor contable: saldo a favor del cliente que se puede aplicar a una factura de esa moneda */
+  credito?: { moneda: 'ARS' | 'USD' }
+  /** Solo con el motor contable: moneda del comprobante tal como está registrado */
+  monedaMotor?: 'ARS' | 'USD'
 }
 
 export interface PreparacionCobro {

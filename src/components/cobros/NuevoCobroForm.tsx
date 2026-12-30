@@ -37,6 +37,7 @@ import { formatCurrency } from '@/lib/utils'
 import type { PreparacionCobro, ResultadoCobro } from '@/lib/cobros-colppy/registrar'
 import { JURISDICCIONES_IIBB } from '@/lib/cobros-colppy/alta-cobro'
 import { useMotorContable } from '@/hooks/useMotorContable'
+import { AplicarCredito } from '@/components/cobros/AplicarCredito'
 
 const MAX_MEDIOS = 10
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -455,6 +456,14 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
                       )}
                       <TableCell className="text-right">
                         {enPesos !== null && Math.abs(enPesos - este) > 0.005 && <div className="mb-1 text-xs text-muted-foreground">entran {formatCurrency(enPesos)}</div>}
+                        {f.credito && (
+                          <AplicarCredito
+                            clienteId={clienteId}
+                            credito={f}
+                            facturas={cobrables.filter((x) => (x.monedaMotor ?? x.moneda) === f.credito!.moneda)}
+                            onAplicado={traer}
+                          />
+                        )}
                         {f.cobrable && (
                           <Input
                             className="h-8 text-right"

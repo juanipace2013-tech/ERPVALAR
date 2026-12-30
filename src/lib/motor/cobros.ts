@@ -21,6 +21,7 @@ import {
   CobroError,
   REGISTRANDO_VENCE_MS,
   enExclusiva,
+  hoyAr,
   resultado,
   tomarCobro,
   validarFechaCobro,
@@ -30,6 +31,7 @@ import {
   type ResultadoCobro,
 } from '@/lib/cobros-colppy/registrar'
 import { MotorError, motorOperacion, motorPendientes, motorStage, type OperacionMotor, type PendientesMotor } from './cliente'
+import { armarAplicacionCredito, type AplicacionCreditoArmada, type PedidoAplicacionCredito } from './aplicar-credito'
 import { armarReciboMotor, ReciboMotorError, type AplicacionCobroMotor, type MedioCobroMotor, type PedidoReciboMotor } from './cobro'
 import { actualizarSaldoClienteMotor, asegurarClienteMotor, cuentasMotor, fechaPantalla, numeroYTipo, type CuentaMotor } from './terceros'
 
@@ -81,6 +83,7 @@ export function impagasDesdeMotor(p: PendientesMotor): ImpagaCobroPantalla[] {
         cobrable: saldo > 0 && (d.currency === 'ARS' || enDolares),
         motivoNoCobrable: saldo > 0 ? (d.currency === 'ARS' || enDolares ? null : 'Factura en dólares sin tipo de cambio') : 'Sin saldo',
         descripcion: '',
+        monedaMotor: d.currency,
       }
     })
   const creditos: ImpagaCobroPantalla[] = p.credits.map((c) => ({
@@ -94,8 +97,9 @@ export function impagasDesdeMotor(p: PendientesMotor): ImpagaCobroPantalla[] {
     tcFactura: null,
     saldoUsd: null,
     cobrable: false,
-    motivoNoCobrable: 'Saldo a favor del cliente: se aplica desde el sistema contable',
+    motivoNoCobrable: 'Saldo a favor del cliente: se descuenta de una factura con "Aplicar"',
     descripcion: '',
+    credito: { moneda: c.currency },
   }))
   return [...docs, ...creditos]
 }
@@ -119,6 +123,30 @@ export async function prepararCobroMotor(customerId: string, actor?: string): Pr
   } catch (e) {
     throw comoCobroError(e)
   }
+}
+
+/** Aplica un saldo a favor del cliente a una de sus facturas impagas (no mueve plata) */
+export async function aplicarCreditoMotor(
+  customerId: string,
+  pedido: PedidoAplicacionCredito,
+  user: { id: string; email?: string | null }
+): Promise<{ importe: number; moneda: 'ARS' | 'USD'; quedaCredito: number; quedaFactura: number }> {
+  const c = await clienteErp(customerId)
+  let armada: AplicacionCreditoArmada
+  let party: string
+  try {
+    party = await asegurarClienteMotor(c, user.email || undefined)
+    armada = armarAplicacionCredito(pedido, await motorPendientes(party), hoyAr())
+  } catch (e) {
+    if (e instanceof MotorError || e instanceof CobroError) throw comoCobroError(e)
+    throw new CobroError((e as Error).message, 'VALIDACION', 422)
+  }
+  const r = await motorStage(armada.operacion, user.email || user.id)
+  if (r.estado === 'RECHAZADO') throw new CobroError(r.error, 'VALIDACION', 422)
+  if (r.estado === 'INCIERTO') throw new CobroError(`No se pudo confirmar si quedó aplicado (${r.error}). Volvé a tocar "Aplicar": no se aplica dos veces.`, 'INCIERTO', 502)
+  logger.info(`[Cobros] ${armada.operacion.id}: crédito ${pedido.credito} aplicado a ${pedido.documento} por ${user.email || user.id}`)
+  await actualizarSaldoClienteMotor(c.id, party)
+  return { importe: armada.importe, moneda: armada.moneda, quedaCredito: armada.quedaCredito, quedaFactura: armada.quedaFactura }
 }
 
 // ── Armado del recibo desde el pedido del formulario ────────────────────────

@@ -24,6 +24,7 @@ interface CobroListado {
   retenciones?: Array<{ tipo: string; certificado: string; importe: number }>
   totalAplicado: number
   totalCobrado: number
+  redondeo?: number
   comprobantes: Array<{ numero: string; tipo: string; total: number; saldoAnterior: number; importe: number; tcFactura: number | null; tcCobro: number | null }>
   medios: Array<{ medio?: string; cuenta: string; importe: number }>
   error: string | null
@@ -91,6 +92,7 @@ export default function RecibosErp({ clienteId, version, conCliente }: { cliente
         retenciones: c.retenciones ?? [],
         totalAplicado: c.totalAplicado,
         totalCobrado: c.totalCobrado,
+        redondeo: c.redondeo ?? 0,
         descripcion: c.descripcion,
       })
       const url = URL.createObjectURL(blob)

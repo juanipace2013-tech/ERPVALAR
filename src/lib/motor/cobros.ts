@@ -253,16 +253,17 @@ export function reciboDesdeFormulario(p: PedidoCobro, fecha: string, party: stri
   }
   if (errores.length) throw new CobroError(errores.join(' · '), 'VALIDACION', 422, { errores })
 
-  // El formulario calcula la diferencia de cambio con otro redondeo: lo que
-  // entró en pesos manda. Si no cierra por centavos, se ajusta el T/C de la
-  // factura en dólares más grande; lo que no se pueda (≤ 10 centavos) va como
-  // redondeo.
+  // Lo que entró en pesos manda. El redondeo que declara el formulario (lo que
+  // el cliente pagó de más o de menos, hasta $ 10) va a la cuenta Redondeo. El
+  // formulario además calcula la diferencia de cambio con otro redondeo: si aun
+  // así no cierra por centavos, se ajusta el T/C de la factura en dólares más
+  // grande; lo que no se pueda (≤ 10 centavos) se suma al redondeo.
   const totalMedios = p.medios.reduce((a, m) => a + centavos(m.importe), 0)
   const totalRetenciones = p.retenciones.reduce((a, r) => a + centavos(r.importe), 0)
   const pesosDe = (a: AplicacionCobroMotor) => (a.moneda === 'USD' ? Math.round(centavos(a.importe) * Number(a.tcCobro)) : centavos(a.importe))
   const natural = aplicaciones.reduce((s, a) => s + pesosDe(a), 0)
-  let diferencia = totalMedios + totalRetenciones - natural
-  let redondeo = 0
+  let redondeo = centavos(p.redondeo ?? 0)
+  let diferencia = totalMedios + totalRetenciones - natural - redondeo
   if (diferencia !== 0) {
     const enUsd = aplicaciones.filter((a) => a.moneda === 'USD').sort((a, b) => b.importe - a.importe)
     // Hasta un centavo de dólar por factura (lo que se pierde al pasar los pesos a dólares)
@@ -274,7 +275,7 @@ export function reciboDesdeFormulario(p: PedidoCobro, fecha: string, party: stri
         a.tcCobro = tc
         diferencia = 0
       } else if (Math.abs(diferencia) <= 10) {
-        redondeo = diferencia
+        redondeo += diferencia
         diferencia = 0
       }
     }
@@ -304,6 +305,7 @@ export function reciboDesdeFormulario(p: PedidoCobro, fecha: string, party: stri
 export function pedidoGuardado(operacion: OperacionMotor, r: ReciboDesdeFormulario, p: PedidoCobro) {
   return {
     motor: operacion,
+    ...(r.pedido.redondeo ? { redondeo: r.pedido.redondeo / 100 } : {}),
     cobros: r.filas.map((f) => ({
       idFactura: f.idFactura,
       tipoComprobante: f.tipoComprobante,

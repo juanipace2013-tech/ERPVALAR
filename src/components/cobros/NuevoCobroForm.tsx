@@ -103,6 +103,9 @@ interface Medio {
 }
 
 const nuevoUid = () => Math.random().toString(36).slice(2, 10)
+/** Tope del redondeo de un cobro, en pesos (el mismo que valida el servidor) */
+const TOPE_REDONDEO_COBRO = 10
+
 const MEDIO_VACIO: Omit<Medio, 'uid'> = { medio: 'Transferencia', banco: '', numero: '', fechaPago: '', cuenta: '', importe: '', auto: false }
 
 export interface NuevoCobroFormProps {
@@ -116,7 +119,8 @@ export interface NuevoCobroFormProps {
 }
 
 export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistrado, onCerrar, onOcupadoChange }: NuevoCobroFormProps) {
-  const sis = useMotorContable() ? 'Contabilidad' : 'Colppy'
+  const conMotor = useMotorContable()
+  const sis = conMotor ? 'Contabilidad' : 'Colppy'
   const [prep, setPrep] = useState<PreparacionCobro | null>(null)
   const [cargando, setCargando] = useState(true)
   const [errorPrep, setErrorPrep] = useState<string | null>(null)
@@ -205,7 +209,15 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
   }, [prep, elegidas, tcs])
   const totalRetenciones = useMemo(() => r2(rets.reduce((a, r) => a + (Number.isFinite(aNumero(r.importe)) ? aNumero(r.importe) : 0), 0)), [rets])
   const totalACobrar = r2(totalAplicado - totalRetenciones + diferenciaCambio)
-  const diferencia = r2(totalMedios - totalACobrar)
+  /** Lo que entró de más (+) o de menos (−) respecto de los comprobantes */
+  const sobrante = r2(totalMedios - totalACobrar)
+  /**
+   * Pesos (hasta $ 10) que el cliente pagó de más o de menos: no se reclaman, la
+   * factura queda saldada y van a la cuenta Redondeo. Solo con la contabilidad propia.
+   */
+  const redondeo =
+    conMotor && totalAplicado > 0 && totalMedios > 0 && Math.abs(sobrante) > 0.005 && Math.abs(sobrante) <= TOPE_REDONDEO_COBRO + 0.005 ? sobrante : 0
+  const diferencia = r2(sobrante - redondeo)
 
   // Con un solo medio sin tocar, su importe sigue al total a cobrar
   useEffect(() => {
@@ -267,8 +279,9 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
           : { medio: m.medio, cuenta: m.cuenta, importe: r2(aNumero(m.importe)) }
       ),
       descripcion,
+      ...(redondeo ? { redondeo } : {}),
     }),
-    [clienteId, fecha, elegidas, tcs, rets, medios, descripcion]
+    [clienteId, fecha, elegidas, tcs, rets, medios, descripcion, redondeo]
   )
 
   async function registrar() {
@@ -705,12 +718,23 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
           <Total label="Total este cobro" valor={totalAplicado} />
           <Total label="Retenciones" valor={totalRetenciones ? -totalRetenciones : 0} />
           {hayDolares && <Total label="Diferencia de cambio" valor={diferenciaCambio} />}
-          <Total label="Total a cobrar" valor={totalACobrar} fuerte />
+          {conMotor && (
+            <div className={`flex justify-between ${redondeo ? 'font-semibold text-amber-700' : ''}`}>
+              <span>Redondeo</span>
+              <span>{formatCurrency(redondeo)}</span>
+            </div>
+          )}
+          <Total label="Total a cobrar" valor={r2(totalACobrar + redondeo)} fuerte />
           <Total label="Total cobrado" valor={totalMedios} fuerte />
           <div className={`flex justify-between border-t pt-2 ${Math.abs(diferencia) > 0.005 ? 'font-semibold text-red-700' : 'text-muted-foreground'}`}>
             <span>Diferencia</span>
             <span>{formatCurrency(diferencia)}</span>
           </div>
+          {conMotor && (
+            <p className="pt-1 text-xs text-muted-foreground">
+              Si el cliente pagó hasta {formatCurrency(TOPE_REDONDEO_COBRO)} de más o de menos, cargá lo que entró al banco: la factura queda saldada y la diferencia va a Redondeo.
+            </p>
+          )}
         </div>
       </div>
 
@@ -742,7 +766,8 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
             <AlertDialogDescription>
               {prep.cliente.nombre}: {formatCurrency(totalMedios)} aplicados a {Object.keys(elegidas).length}{' '}
               {Object.keys(elegidas).length === 1 ? 'comprobante' : 'comprobantes'}
-              {Math.abs(diferenciaCambio) > 0.005 ? ` (incluye ${formatCurrency(diferenciaCambio)} de diferencia de cambio)` : ''}. El recibo queda aprobado en {sis} y no se puede deshacer desde el ERP.
+              {Math.abs(diferenciaCambio) > 0.005 ? ` (incluye ${formatCurrency(diferenciaCambio)} de diferencia de cambio)` : ''}.{' '}
+              {redondeo ? `Los ${formatCurrency(Math.abs(redondeo))} que pagó de ${redondeo < 0 ? 'menos' : 'más'} van a Redondeo y la factura queda saldada. ` : ''}El recibo queda aprobado en {sis} y no se puede deshacer desde el ERP.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

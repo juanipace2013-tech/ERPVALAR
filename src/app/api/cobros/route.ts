@@ -80,6 +80,8 @@ export async function GET(req: NextRequest) {
       retenciones: retencionesPedido(o.colppyRequest),
       totalAplicado: Number(o.appliedTotal),
       totalCobrado: Number(o.totalCollected),
+      /** Pesos que el cliente pagó de más (+) o de menos (−) y fueron a Redondeo */
+      redondeo: Number((o.colppyRequest as { redondeo?: unknown } | null)?.redondeo) || 0,
       comprobantes: o.applications.map((a) => {
         const f = filas.get(a.colppyInvoiceId)
         const enDolares = f?.currency === 'USD'

@@ -84,7 +84,7 @@ import { MotorError, type BancoMotor, type PendientesMotor } from '@/lib/motor/c
 import { validarPedidoCobro, type PedidoCobro } from '@/lib/cobros-colppy/registrar'
 import { validarPedidoOrdenPago, hoyAr, type PedidoOrdenPago } from '@/lib/pagos-proveedores/registrar'
 import { armarReciboMotor } from '@/lib/motor/cobro'
-import { impagasDesdeMotor, prepararCobroMotor, reciboDesdeFormulario, registrarCobroMotor, tcQueCierra, verificarCobroMotor } from '@/lib/motor/cobros'
+import { impagasDesdeMotor, pedidoGuardado, prepararCobroMotor, reciboDesdeFormulario, registrarCobroMotor, tcQueCierra, verificarCobroMotor } from '@/lib/motor/cobros'
 import { armarOrdenPagoMotor, OrdenPagoMotorError } from '@/lib/motor/pago'
 import { calcularOrdenDePagoMotor, facturasAdeudadasMotor, impagasProveedorDesdeMotor, prepararOrdenDePagoMotor, regimenDesdeFicha, registrarOrdenDePagoMotor, resolverMediosPago } from '@/lib/motor/pagos'
 import { armarCompraMotor, CompraMotorError, type CompraErp } from '@/lib/motor/compra'
@@ -389,6 +389,34 @@ describe('recibo desde el formulario', () => {
     expect(base({ cobros: { 'FAV-X': 10 } })).toThrow(/ya no figura impago/)
     expect(base({ medios: [{ medio: 'Transferencia', cuenta: 'Cta Cte Galicia', importe: 363000 }] })).toThrow(/no es una cuenta activa en pesos/)
     expect(base({ medios: [{ medio: 'Transferencia', cuenta: 'Tarjeta Galicia', importe: 363000 }] })).toThrow(/no es una cuenta activa en pesos/)
+  })
+
+  it('redondeo en pesos: el cliente pagó 80 centavos de menos, la factura se cobra entera y la diferencia va a Redondeo', () => {
+    const p = pedidoCobro({ medios: [{ medio: 'Transferencia', cuenta: 'Banco Galicia', importe: 362999.2 }], redondeo: -0.8 })
+    const armado = reciboDesdeFormulario(p, '2027-01-05', 'C-30710565038', pendientesCliente, CUENTAS)
+    const { operacion, totalCobrado, aplicadoPesos } = armarReciboMotor(armado.pedido)
+    const d = operacion.data as Fila
+    expect(d.applications).toEqual([{ document: 'FAV-A0007-00000012', amount: 36300000 }])
+    expect(d.rounding).toBe(-80)
+    expect(d.discount).toBeUndefined()
+    expect([aplicadoPesos, totalCobrado]).toEqual([36300000, 36299920])
+    // Lo que queda guardado para el listado y el PDF del recibo
+    expect(pedidoGuardado(operacion, armado, p).redondeo).toBe(-0.8)
+  })
+
+  it('redondeo en dólares: se cobran los dólares completos al T/C indicado, sin tocar el T/C', () => {
+    // USD 246,95 a 1570 = 387.711,50; entraron 387.712,00 (50 centavos de más)
+    const p = pedidoCobro({ cobros: { 'AP-C-1': 387711.5 }, tcCobro: { 'AP-C-1': 1570 }, medios: [{ medio: 'Transferencia', cuenta: 'Banco Galicia', importe: 387712 }], redondeo: 0.5 })
+    const d = armarReciboMotor(reciboDesdeFormulario(p, '2027-01-05', 'C-30710565038', pendientesCliente, CUENTAS).pedido).operacion.data as Fila
+    expect(d.applications).toEqual([{ document: 'AP-C-1', amount: 24695, rate: '1570' }])
+    expect(d.rounding).toBe(50)
+  })
+
+  it('sin declarar el redondeo, los centavos de menos en pesos no cierran; más de $ 10 no es redondeo', () => {
+    const sin = pedidoCobro({ medios: [{ medio: 'Transferencia', cuenta: 'Banco Galicia', importe: 362999.2 }] })
+    expect(() => armarReciboMotor(reciboDesdeFormulario(sin, '2027-01-05', 'C-30710565038', pendientesCliente, CUENTAS).pedido)).toThrow(/Los medios de cobro suman/)
+    const mucho = pedidoCobro({ medios: [{ medio: 'Transferencia', cuenta: 'Banco Galicia', importe: 362980 }], redondeo: -20 })
+    expect(() => armarReciboMotor(reciboDesdeFormulario(mucho, '2027-01-05', 'C-30710565038', pendientesCliente, CUENTAS).pedido)).toThrow(/Redondeo inválido/)
   })
 
   it('tcQueCierra: encuentra el T/C exacto o avisa que no hay', () => {

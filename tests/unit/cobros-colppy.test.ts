@@ -235,6 +235,10 @@ describe('validación del pedido de cobro', () => {
   it('rechaza sin clave, sin comprobantes o con medios incompletos', () => {
     expect(() => validarPedidoCobro({ ...ok, idempotencyKey: 'x' })).toThrow(CobroError)
     expect(() => validarPedidoCobro({ ...ok, cobros: {} })).toThrow(CobroError)
+    // Redondeo: hasta $ 10, y solo viaja si no es cero
+    expect(validarPedidoCobro({ ...ok, redondeo: -0.8 }).redondeo).toBe(-0.8)
+    expect(validarPedidoCobro({ ...ok, redondeo: 0 })).not.toHaveProperty('redondeo')
+    expect(() => validarPedidoCobro({ ...ok, redondeo: 10.01 })).toThrow(/Redondeo inválido/)
     expect(() => validarPedidoCobro({ ...ok, medios: [{ cuenta: '', importe: 1 }] })).toThrow(CobroError)
   })
 })

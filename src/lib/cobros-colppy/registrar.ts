@@ -150,7 +150,16 @@ export interface PedidoCobro {
   retenciones: RetencionCobro[]
   medios: Array<{ medio: 'Transferencia' | 'Echeqs'; cuenta: string; importe: number; banco?: string; numero?: string; fechaPago?: string }>
   descripcion: string
+  /**
+   * Pesos que el cliente pagó de más (+) o de menos (−) y no se reclaman (hasta
+   * $ 10): la factura queda saldada y van a la cuenta Redondeo. Solo con la
+   * contabilidad propia.
+   */
+  redondeo?: number
 }
+
+/** Tope del redondeo de un cobro, en pesos */
+export const TOPE_REDONDEO_COBRO = 10
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -217,6 +226,8 @@ export function validarPedidoCobro(body: unknown, opts: { idsTexto?: boolean } =
       } else if (!cuenta || !Number.isFinite(importe) || importe <= 0) errores.push('Medio de cobro incompleto')
       else medios.push({ medio: 'Transferencia', cuenta, importe: r2(importe) })
     }
+  const redondeo = b.redondeo === undefined || b.redondeo === null ? 0 : r2(Number(b.redondeo))
+  if (!Number.isFinite(redondeo) || Math.abs(redondeo) > TOPE_REDONDEO_COBRO) errores.push(`Redondeo inválido: hasta $ ${TOPE_REDONDEO_COBRO}`)
   if (errores.length) throw new CobroError(errores.join(' · '), 'PEDIDO_INVALIDO', 400, { errores })
   return {
     idempotencyKey: String(b.idempotencyKey),
@@ -227,6 +238,7 @@ export function validarPedidoCobro(body: unknown, opts: { idsTexto?: boolean } =
     retenciones,
     medios,
     descripcion: String(b.descripcion ?? '').slice(0, 200),
+    ...(redondeo ? { redondeo } : {}),
   }
 }
 
@@ -330,6 +342,7 @@ export async function registrarCobro(p: PedidoCobro, user: { id: string }): Prom
   if (!altasCobroHabilitadas()) {
     throw new CobroError('El registro de cobros en Colppy está apagado (COBROS_COLPPY)', 'APAGADO', 503)
   }
+  if (p.redondeo) throw new CobroError('El redondeo solo se puede usar con la contabilidad propia', 'VALIDACION', 422)
   const c = await clienteErp(p.customerId)
   const fecha = validarFechaCobro(p.fecha)
 

@@ -51,11 +51,14 @@ export interface PedidoReciboMotor {
   medios: MedioCobroMotor[]
   descripcion?: string
   /**
-   * Centavos de peso que no cierran por redondeo del tipo de cambio (hasta 10):
-   * positivo = entró de más (va como interés), negativo = de menos (descuento).
+   * Centavos de peso que el cliente pagó de más (+) o de menos (−) y no se
+   * reclaman (hasta $ 10): la factura queda saldada y van a la cuenta Redondeo.
    */
   redondeo?: number
 }
+
+/** Tope del redondeo de un recibo (el mismo que controla el motor), en centavos */
+export const TOPE_REDONDEO_CENTAVOS = 1000
 
 export class ReciboMotorError extends Error {
   constructor(public errores: string[]) {
@@ -133,7 +136,7 @@ export function armarReciboMotor(p: PedidoReciboMotor): ReciboMotorArmado {
   const totalCobrado = media.reduce((a, m) => a + m.amount, 0)
 
   const redondeo = p.redondeo ?? 0
-  if (!Number.isInteger(redondeo) || Math.abs(redondeo) > 10) errores.push('Redondeo inválido')
+  if (!Number.isInteger(redondeo) || Math.abs(redondeo) > TOPE_REDONDEO_CENTAVOS) errores.push(`Redondeo inválido: hasta $ ${TOPE_REDONDEO_CENTAVOS / 100}`)
   const totalACobrar = aplicadoPesos - retenciones + redondeo
   if (aplicadoPesos > 0 && totalACobrar <= 0) errores.push('Las retenciones no pueden cubrir todo el cobro')
   // El motor exige la igualdad al centavo
@@ -154,7 +157,7 @@ export function armarReciboMotor(p: PedidoReciboMotor): ReciboMotorArmado {
         applications,
         retentions,
         media,
-        ...(redondeo > 0 ? { interest: redondeo } : redondeo < 0 ? { discount: -redondeo } : {}),
+        ...(redondeo ? { rounding: redondeo } : {}),
         ...(p.descripcion?.trim() ? { description: p.descripcion.trim().slice(0, 200) } : {}),
       },
     },

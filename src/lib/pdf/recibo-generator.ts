@@ -38,6 +38,8 @@ export interface ReciboPDFData {
   retenciones?: Array<{ tipo: string; certificado: string; importe: number }>
   totalAplicado: number
   totalCobrado: number
+  /** Pesos que el cliente pagó de más (+) o de menos (−) y no se reclaman */
+  redondeo?: number
   descripcion?: string | null
 }
 
@@ -224,6 +226,7 @@ export async function generateReciboPDF(data: ReciboPDFData): Promise<Blob> {
 
   const retenciones = (data.retenciones ?? []).filter((r) => r.importe > 0)
   const totalRetenciones = r2(retenciones.reduce((a, r) => a + r.importe, 0))
+  const redondeo = r2(data.redondeo ?? 0)
 
   // ── Comprobantes cobrados ──
   const hayUsd = data.comprobantes.some((c) => c.tcFactura)
@@ -243,7 +246,7 @@ export async function generateReciboPDF(data: ReciboPDFData): Promise<Blob> {
       ]
     }),
     hayUsd ? { 1: 'right', 2: 'right', 3: 'right', 4: 'right', 5: 'right' } : { 1: 'right', 2: 'right', 3: 'right' },
-    ['Total comprobantes', ...(hayUsd ? ['', ''] : []), '', '', fmtARS(r2(data.totalCobrado + totalRetenciones))]
+    ['Total comprobantes', ...(hayUsd ? ['', ''] : []), '', '', fmtARS(r2(data.totalCobrado + totalRetenciones - redondeo))]
   )
   if (hayUsd) {
     doc.setFont('helvetica', 'normal')
@@ -262,6 +265,11 @@ export async function generateReciboPDF(data: ReciboPDFData): Promise<Blob> {
       { 2: 'right' },
       ['Total retenciones', '', fmtARS(totalRetenciones)]
     )
+  }
+
+  // ── Redondeo ──
+  if (Math.abs(redondeo) > 0.005) {
+    tabla('Redondeo', ['Concepto', 'Importe'], [['Diferencia de centavos entre los comprobantes y lo recibido', fmtARS(redondeo)]], { 1: 'right' })
   }
 
   // ── Valores recibidos ──

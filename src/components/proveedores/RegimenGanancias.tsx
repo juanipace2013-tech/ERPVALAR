@@ -92,7 +92,7 @@ export function RegimenGanancias({ supplierId }: { supplierId: string }) {
               Guardar
             </Button>
             <p className="w-full text-sm text-muted-foreground">
-              {actual ? `Al pagarle se retiene el ${reglaRegimen(actual)}.` : 'Las órdenes de pago a este proveedor no retienen Ganancias.'}
+              {actual ? `Al pagarle se retiene ${reglaRegimen(actual)}.` : 'Las órdenes de pago a este proveedor no retienen Ganancias.'}
             </p>
           </div>
         )}

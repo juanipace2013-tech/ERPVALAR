@@ -33,6 +33,7 @@ import {
   Wrench,
   Gauge,
   Activity,
+  BookOpen,
   MessageCircleQuestion,
   Store,
   UtensilsCrossed,
@@ -268,6 +269,12 @@ const navItems: NavItem[] = [
         href: '/herramientas/calculadora-vapor',
         icon: Gauge,
         roles: ['ADMIN', 'GERENTE', 'VENDEDOR'],
+      },
+      {
+        title: 'Asientos manuales',
+        href: '/contabilidad/asientos-manuales',
+        icon: BookOpen,
+        roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
       },
       {
         title: 'Control motor contable',

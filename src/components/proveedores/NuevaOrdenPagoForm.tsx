@@ -42,6 +42,7 @@ import {
 import { formatCurrency } from '@/lib/utils'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import type { CalculoOrdenPago, PreparacionPago, ResultadoOrdenPago } from '@/lib/pagos-proveedores/registrar'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 // ── Utilidades ──────────────────────────────────────────────────────────────
 
@@ -157,6 +158,7 @@ export default function NuevaOrdenPagoForm({
   onCerrar,
   onOcupadoChange,
 }: NuevaOrdenPagoFormProps = {}) {
+  const sis = useMotorContable() ? 'Contabilidad' : 'Colppy'
   const router = useRouter()
   const hoy = useMemo(() => hoyAr(), [])
 
@@ -319,7 +321,7 @@ export default function NuevaOrdenPagoForm({
       })
       tocar()
     } catch (e) {
-      if (mio === prepReq.current) setErrorPrep([`No se pudo leer Colppy: ${(e as Error).message}`])
+      if (mio === prepReq.current) setErrorPrep([`No se pudo leer ${sis}: ${(e as Error).message}`])
     } finally {
       if (mio === prepReq.current) setCargandoPrep(false)
     }
@@ -470,7 +472,7 @@ export default function NuevaOrdenPagoForm({
   const motivoNoRegistrar = !prep
     ? 'Traé las facturas impagas'
     : !altasHabilitadas
-      ? 'El registro en Colppy está apagado'
+      ? `El registro en ${sis} está apagado`
       : noSoportado
         ? 'Régimen de retención no soportado'
         : !pedidoPreview
@@ -570,7 +572,7 @@ export default function NuevaOrdenPagoForm({
           titulo: 'Se cortó la conexión con el servidor: puede haberse registrado',
           mensajes: [
             `${(e as Error).message}.`,
-            'Volvé a tocar «Registrar en Colppy» sin cambiar nada: se manda con la misma clave y el servidor no lo duplica.',
+            `Volvé a tocar «Registrar en ${sis}» sin cambiar nada: se manda con la misma clave y el servidor no lo duplica.`,
             'Si preferís, revisá el listado de pagos antes de volver a intentar.',
           ],
         })
@@ -583,7 +585,7 @@ export default function NuevaOrdenPagoForm({
         setBloqueado(false)
         setConfirmando(false)
         if (res.estado === 'REGISTRADA') {
-          toast.success(`Orden de pago ${res.numero ?? ''} registrada en Colppy`, {
+          toast.success(`Orden de pago ${res.numero ?? ''} registrada en ${sis}`, {
             description: res.repetida ? 'Ya se había registrado con este pedido: no se volvió a mandar.' : `Total pagado ${formatCurrency(res.totalPagado)}`,
             duration: 10000,
           })
@@ -596,7 +598,7 @@ export default function NuevaOrdenPagoForm({
           return
         }
         if (res.estado === 'ERROR') {
-          setErrorEnvio({ titulo: 'Colppy no registró el pago', mensajes: [res.error ?? 'Error sin detalle'], ordenId: res.id })
+          setErrorEnvio({ titulo: `${sis} no registró el pago`, mensajes: [res.error ?? 'Error sin detalle'], ordenId: res.id })
           return
         }
         // REGISTRANDO: otra pestaña lo está mandando
@@ -614,20 +616,20 @@ export default function NuevaOrdenPagoForm({
       if (desconocido) {
         setErrorEnvio({
           titulo: 'No sabemos si se registró',
-          mensajes: [...mensajes, 'Volvé a tocar «Registrar en Colppy» sin cambiar nada (misma clave: no se duplica), o abrí la orden y verificala.'],
+          mensajes: [...mensajes, `Volvé a tocar «Registrar en ${sis}» sin cambiar nada (misma clave: no se duplica), o abrí la orden y verificala.`],
           ordenId,
         })
       } else if (r.status === 409 && (codigo === 'EN_CURSO' || codigo === 'HAY_PENDIENTE')) {
         setErrorEnvio({ titulo: 'Esta orden ya se está registrando', mensajes: [...mensajes, 'No la vuelvas a cargar: abrí la orden y verificala.'], ordenId })
       } else if (r.status === 409 && codigo === 'CLAVE_USADA') {
         setClave(null)
-        setErrorEnvio({ titulo: 'La clave del pedido ya se usó', mensajes: [...mensajes, 'Volvé a tocar «Registrar en Colppy» para generar otra.'] })
+        setErrorEnvio({ titulo: 'La clave del pedido ya se usó', mensajes: [...mensajes, `Volvé a tocar «Registrar en ${sis}» para generar otra.`] })
       } else if (r.status === 503 || codigo === 'APAGADO') {
-        setErrorEnvio({ titulo: 'El registro en Colppy está apagado', mensajes })
+        setErrorEnvio({ titulo: `El registro en ${sis} está apagado`, mensajes })
       } else if (r.status === 422 || r.status === 400) {
         setErrorEnvio({ titulo: 'Hay que corregir el pedido', mensajes, ordenId })
       } else if (r.status === 502) {
-        setErrorEnvio({ titulo: 'No se pudo leer Colppy: no se mandó el pago', mensajes, ordenId })
+        setErrorEnvio({ titulo: `No se pudo leer ${sis}: no se mandó el pago`, mensajes, ordenId })
       } else if (r.status === 401 || r.status === 403) {
         setErrorEnvio({ titulo: 'Sin permisos para registrar pagos a proveedores', mensajes })
       } else {
@@ -656,7 +658,7 @@ export default function NuevaOrdenPagoForm({
           </Button>
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Nueva orden de pago</h1>
-            <p className="text-muted-foreground">Se arma acá y se da de alta en Colppy. Fase 1: facturas en pesos, transferencias y tarjeta de crédito.</p>
+            <p className="text-muted-foreground">Se arma acá y se da de alta en {sis}. Fase 1: facturas en pesos, transferencias y tarjeta de crédito.</p>
           </div>
         </div>
       )}
@@ -666,7 +668,7 @@ export default function NuevaOrdenPagoForm({
         <Card>
           <CardHeader>
             <CardTitle>Proveedor y fecha</CardTitle>
-            <CardDescription>Las facturas, la retención y los bancos se leen de Colppy.</CardDescription>
+            <CardDescription>Las facturas, la retención y los bancos se leen de {sis}.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 md:grid-cols-[1fr_auto]">
@@ -734,7 +736,7 @@ export default function NuevaOrdenPagoForm({
                 {cargandoPrep ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                 {prep ? 'Volver a traer facturas impagas' : 'Traer facturas impagas'}
               </Button>
-              {cargandoPrep && <span className="text-sm text-muted-foreground">Leyendo Colppy…</span>}
+              {cargandoPrep && <span className="text-sm text-muted-foreground">Leyendo {sis}…</span>}
             </div>
             {errorPrep && (
               <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
@@ -754,7 +756,7 @@ export default function NuevaOrdenPagoForm({
             {!prep.altasHabilitadas && (
               <div className="flex items-center gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm font-medium text-amber-900">
                 <AlertTriangle className="h-5 w-5 shrink-0" />
-                El registro en Colppy está apagado: por ahora solo vista previa.
+                El registro en {sis} está apagado: por ahora solo vista previa.
               </div>
             )}
 
@@ -829,7 +831,7 @@ export default function NuevaOrdenPagoForm({
                   <div>
                     <CardTitle>Facturas impagas</CardTitle>
                     <CardDescription>
-                      {impagas.length === 0 ? 'El proveedor no tiene facturas impagas en Colppy.' : `${impagas.length} en Colppy · ${tildadas} tildada${tildadas === 1 ? '' : 's'}`}
+                      {impagas.length === 0 ? `El proveedor no tiene facturas impagas en ${sis}.` : `${impagas.length} en ${sis} · ${tildadas} tildada${tildadas === 1 ? '' : 's'}`}
                     </CardDescription>
                   </div>
                   {impagas.length > 0 && (
@@ -916,7 +918,7 @@ export default function NuevaOrdenPagoForm({
                   Vista previa
                   {cargandoPreview && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
                 </CardTitle>
-                <CardDescription>Mismo cálculo que el registro, con los pagos del mes en Colppy. No registra nada.</CardDescription>
+                <CardDescription>Mismo cálculo que el registro, con los pagos del mes en {sis}. No registra nada.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
                 {erroresLocales.length > 0 && (
@@ -979,11 +981,11 @@ export default function NuevaOrdenPagoForm({
             <Card>
               <CardHeader>
                 <CardTitle>Medios de pago</CardTitle>
-                <CardDescription>Transferencia o e-cheq propio desde un banco, o tarjeta de crédito, en pesos (cuentas de Colppy). Tienen que sumar el total a pagar al centavo.</CardDescription>
+                <CardDescription>Transferencia o e-cheq propio desde un banco, o tarjeta de crédito, en pesos (cuentas de {sis}). Tienen que sumar el total a pagar al centavo.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 {prep.bancos.length === 0 ? (
-                  <p className="text-sm text-red-700">Colppy no devolvió bancos ni tarjetas en pesos.</p>
+                  <p className="text-sm text-red-700">{sis} no devolvió bancos ni tarjetas en pesos.</p>
                 ) : (
                   <>
                     {medios.map((m) => (
@@ -1095,7 +1097,7 @@ export default function NuevaOrdenPagoForm({
             <Card>
               <CardHeader>
                 <CardTitle>Descripción</CardTitle>
-                <CardDescription>Opcional. Va a Colppy con el pago.</CardDescription>
+                <CardDescription>Opcional. Va a {sis} con el pago.</CardDescription>
               </CardHeader>
               <CardContent>
                 <Textarea
@@ -1168,7 +1170,7 @@ export default function NuevaOrdenPagoForm({
                 )}
                 <Button onClick={abrirConfirmacion} disabled={!puedeRegistrar}>
                   {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Registrar en Colppy
+                  Registrar en {sis}
                 </Button>
               </div>
               {motivoNoRegistrar && <p className="text-xs text-muted-foreground">{motivoNoRegistrar}</p>}
@@ -1181,8 +1183,8 @@ export default function NuevaOrdenPagoForm({
       <AlertDialog open={confirmando} onOpenChange={(o) => !enviando && setConfirmando(o)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Registrar el pago en Colppy?</AlertDialogTitle>
-            <AlertDialogDescription>Crea la orden de pago en Colppy. No se puede deshacer desde el ERP.</AlertDialogDescription>
+            <AlertDialogTitle>¿Registrar el pago en {sis}?</AlertDialogTitle>
+            <AlertDialogDescription>Crea la orden de pago en {sis}. No se puede deshacer desde el ERP.</AlertDialogDescription>
           </AlertDialogHeader>
           {calc && prep && (
             <div className="space-y-2 text-sm">
@@ -1235,7 +1237,7 @@ export default function NuevaOrdenPagoForm({
             </Button>
             <Button onClick={confirmar} disabled={enviando}>
               {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {enviando ? 'Registrando…' : 'Sí, registrar en Colppy'}
+              {enviando ? 'Registrando…' : `Sí, registrar en ${sis}`}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1247,12 +1249,12 @@ export default function NuevaOrdenPagoForm({
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-amber-800">
               <AlertTriangle className="h-5 w-5" />
-              No sabemos si Colppy lo creó
+              No sabemos si {sis} lo creó
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
                 <p className="font-semibold text-gray-900">NO lo vuelvas a cargar.</p>
-                <p>Abrí la orden {incierto?.numero ?? ''} y tocá «Verificar en Colppy»: busca el número en los pagos del proveedor.</p>
+                <p>Abrí la orden {incierto?.numero ?? ''} y tocá «Verificar en {sis}»: busca el número en los pagos del proveedor.</p>
                 {incierto?.error && <p className="text-xs">{incierto.error}</p>}
               </div>
             </AlertDialogDescription>
@@ -1268,7 +1270,7 @@ export default function NuevaOrdenPagoForm({
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-white/70 backdrop-blur-sm dark:bg-gray-950/70" role="status" aria-live="assertive">
           <div className="flex flex-col items-center gap-3 rounded-lg border bg-white p-6 shadow-lg dark:bg-gray-900">
             <Loader2 className="h-10 w-10 animate-spin text-blue-600" />
-            <p className="text-lg font-semibold">Registrando en Colppy…</p>
+            <p className="text-lg font-semibold">Registrando en {sis}…</p>
             <p className="text-sm text-muted-foreground">No cierres esta ventana ni recargues la página.</p>
           </div>
         </div>

@@ -122,7 +122,9 @@ export default function ProveedorPanel({
   onSaldoColppy?: (supplierId: string, saldo: number) => void
 }) {
   // De dónde salen lo adeudado y el saldo: Colppy (default) o el motor contable propio
-  const fuente = useMotorContable() ? 'el motor contable' : 'Colppy'
+  const motorContable = useMotorContable()
+  const fuente = motorContable ? 'el motor contable' : 'Colppy'
+  const sis = motorContable ? 'Contabilidad' : 'Colppy'
   const [tab, setTab] = useState('adeudadas')
   const [adeudadas, setAdeudadas] = useState<Carga<{ colppyId: string; impagas: ImpagaParaPantalla[]; saldo: number }>>({ estado: 'cargando' })
   const [pagos, setPagos] = useState<Carga<{ ordenes: OrdenDelProveedor[] }>>({ estado: 'cargando' })
@@ -507,7 +509,7 @@ export default function ProveedorPanel({
               <Dato label="Estado" valor={ESTADOS_PROVEEDOR[proveedor.status] ?? proveedor.status} />
               <Dato label="Comprador" valor={proveedor.buyerUser?.name || '—'} />
               <Dato label="Descuento" valor={`${Number(proveedor.discount) || 0}%`} />
-              <Dato label="Saldo (último sync de Colppy)" valor={formatCurrency(proveedor.balance)} />
+              <Dato label={`Saldo (último sync de ${sis})`} valor={formatCurrency(proveedor.balance)} />
               <Dato label="Preferido" valor={proveedor.isPreferred ? 'Sí' : 'No'} />
               <div className="sm:col-span-2">
                 <dt className="text-xs text-muted-foreground">Marcas</dt>
@@ -588,7 +590,7 @@ export default function ProveedorPanel({
         >
           <SheetHeader className="border-b">
             <SheetTitle>Nueva orden de pago</SheetTitle>
-            <SheetDescription>{nombre} · se da de alta en Colppy</SheetDescription>
+            <SheetDescription>{nombre} · se da de alta en {sis}</SheetDescription>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto p-4">
             {pagoAbierto && (

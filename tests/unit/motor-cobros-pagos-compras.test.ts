@@ -86,7 +86,7 @@ import { validarPedidoOrdenPago, hoyAr, type PedidoOrdenPago } from '@/lib/pagos
 import { armarReciboMotor } from '@/lib/motor/cobro'
 import { impagasDesdeMotor, prepararCobroMotor, reciboDesdeFormulario, registrarCobroMotor, tcQueCierra, verificarCobroMotor } from '@/lib/motor/cobros'
 import { armarOrdenPagoMotor, OrdenPagoMotorError } from '@/lib/motor/pago'
-import { calcularOrdenDePagoMotor, impagasProveedorDesdeMotor, prepararOrdenDePagoMotor, regimenDesdeFicha, registrarOrdenDePagoMotor, resolverMediosPago } from '@/lib/motor/pagos'
+import { calcularOrdenDePagoMotor, facturasAdeudadasMotor, impagasProveedorDesdeMotor, prepararOrdenDePagoMotor, regimenDesdeFicha, registrarOrdenDePagoMotor, resolverMediosPago } from '@/lib/motor/pagos'
 import { armarCompraMotor, CompraMotorError, type CompraErp } from '@/lib/motor/compra'
 import { enviarCompraAlMotor } from '@/lib/motor/compras'
 import { cuentasDesdeBancos, numeroYTipo } from '@/lib/motor/terceros'
@@ -658,6 +658,21 @@ describe('registro de pagos en el motor', () => {
     expect(p.bancos.map((b) => [b.nombre, b.medio])).toEqual([['Banco Galicia', 'Transferencia'], ['Mercado Pago', 'Transferencia'], ['Tarjeta Galicia', 'Tarjeta de Crédito']])
     expect(p.impagas).toHaveLength(2)
     expect(p.altasHabilitadas).toBe(true)
+  })
+
+  it('facturas adeudadas del panel: lee del motor sin dar de alta el tercero', async () => {
+    const r = await facturasAdeudadasMotor('prov1')
+    expect(motor.motorPendientes).toHaveBeenCalledWith('P-30626535697')
+    expect(motor.motorAsegurarTercero).not.toHaveBeenCalled()
+    expect(r.colppyId).toBe('P-30626535697')
+    expect(r.impagas).toHaveLength(2)
+    expect(r.saldo).toBe(Math.round(Number(pendientesProveedor.balance)) / 100)
+  })
+
+  it('facturas adeudadas del panel: un proveedor que el motor no conoce no debe nada', async () => {
+    const { MotorError } = await import('@/lib/motor/cliente')
+    motor.motorPendientes.mockRejectedValue(new MotorError('Tercero inexistente', 400))
+    expect(await facturasAdeudadasMotor('prov1')).toEqual({ colppyId: 'P-30626535697', impagas: [], saldo: 0 })
   })
 
   it('registra con el número de OP del motor, guarda como hoy y actualiza el saldo del proveedor', async () => {

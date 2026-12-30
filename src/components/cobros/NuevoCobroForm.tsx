@@ -36,6 +36,7 @@ import {
 import { formatCurrency } from '@/lib/utils'
 import type { PreparacionCobro, ResultadoCobro } from '@/lib/cobros-colppy/registrar'
 import { JURISDICCIONES_IIBB } from '@/lib/cobros-colppy/alta-cobro'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 const MAX_MEDIOS = 10
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -114,6 +115,7 @@ export interface NuevoCobroFormProps {
 }
 
 export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistrado, onCerrar, onOcupadoChange }: NuevoCobroFormProps) {
+  const sis = useMotorContable() ? 'Contabilidad' : 'Colppy'
   const [prep, setPrep] = useState<PreparacionCobro | null>(null)
   const [cargando, setCargando] = useState(true)
   const [errorPrep, setErrorPrep] = useState<string | null>(null)
@@ -287,13 +289,13 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
       }
       const res = d as ResultadoCobro
       if (res.estado === 'REGISTRADA') {
-        toast.success(`Recibo ${res.numero ?? ''} registrado en Colppy`)
+        toast.success(`Recibo ${res.numero ?? ''} registrado en ${sis}`)
         onRegistrado(res)
       } else if (res.estado === 'INCIERTO') {
         setIncierto(res)
       } else {
         clave.current = null
-        setErrores([res.error || 'Colppy no registró el cobro'])
+        setErrores([res.error || `${sis} no registró el cobro`])
         void traer()
       }
     } catch {
@@ -308,14 +310,14 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
     return (
       <div className="flex items-center justify-center p-12 text-muted-foreground">
         <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-        Leyendo Colppy…
+        Leyendo {sis}…
       </div>
     )
   }
   if (!prep) {
     return (
       <div className="space-y-3 p-6 text-center text-sm text-red-700">
-        <p>{errorPrep ?? 'No se pudo leer Colppy'}</p>
+        <p>{errorPrep ?? `No se pudo leer ${sis}`}</p>
         <div className="flex justify-center gap-2">
           <Button variant="outline" size="sm" onClick={() => traer()}>
             Reintentar
@@ -344,7 +346,7 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
         </div>
         <div className="space-y-1">
           <Label htmlFor="cobro-recibo">Recibo N°</Label>
-          <Input id="cobro-recibo" value={prep.proximoNumero} readOnly tabIndex={-1} className="bg-muted" title="Lo asigna Colppy al guardar" />
+          <Input id="cobro-recibo" value={prep.proximoNumero} readOnly tabIndex={-1} className="bg-muted" title={`Lo asigna ${sis} al guardar`} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="cobro-descripcion">Descripción</Label>
@@ -371,7 +373,7 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
           )}
         </div>
         {prep.impagas.length === 0 ? (
-          <p className="rounded-md border p-4 text-sm text-muted-foreground">Este cliente no tiene comprobantes impagos en Colppy.</p>
+          <p className="rounded-md border p-4 text-sm text-muted-foreground">Este cliente no tiene comprobantes impagos en {sis}.</p>
         ) : (
           <div className="rounded-md border">
             <Table>
@@ -703,7 +705,7 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
         </div>
       </div>
 
-      {!prep.altasHabilitadas && <p className="text-sm text-amber-700">El registro de cobros en Colppy está apagado: por ahora esta pantalla solo muestra cómo quedaría.</p>}
+      {!prep.altasHabilitadas && <p className="text-sm text-amber-700">El registro de cobros en {sis} está apagado: por ahora esta pantalla solo muestra cómo quedaría.</p>}
       {[...errores, ...problemas].length > 0 && (
         <ul className="space-y-1 text-sm text-red-700">
           {[...errores, ...problemas].map((e) => (
@@ -727,11 +729,11 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
       <AlertDialog open={confirmando} onOpenChange={(v) => !enviando && setConfirmando(v)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Registrar el cobro en Colppy?</AlertDialogTitle>
+            <AlertDialogTitle>¿Registrar el cobro en {sis}?</AlertDialogTitle>
             <AlertDialogDescription>
               {prep.cliente.nombre}: {formatCurrency(totalMedios)} aplicados a {Object.keys(elegidas).length}{' '}
               {Object.keys(elegidas).length === 1 ? 'comprobante' : 'comprobantes'}
-              {Math.abs(diferenciaCambio) > 0.005 ? ` (incluye ${formatCurrency(diferenciaCambio)} de diferencia de cambio)` : ''}. El recibo queda aprobado en Colppy y no se puede deshacer desde el ERP.
+              {Math.abs(diferenciaCambio) > 0.005 ? ` (incluye ${formatCurrency(diferenciaCambio)} de diferencia de cambio)` : ''}. El recibo queda aprobado en {sis} y no se puede deshacer desde el ERP.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -749,9 +751,9 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
       <AlertDialog open={!!incierto}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>No se sabe si Colppy registró el cobro</AlertDialogTitle>
+            <AlertDialogTitle>No se sabe si {sis} registró el cobro</AlertDialogTitle>
             <AlertDialogDescription>
-              Colppy no contestó con claridad para el recibo {incierto?.numero}. No lo vuelvas a cargar: verificalo desde la lista de recibos en unos minutos.
+              {sis} no contestó con claridad para el recibo {incierto?.numero}. No lo vuelvas a cargar: verificalo desde la lista de recibos en unos minutos.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

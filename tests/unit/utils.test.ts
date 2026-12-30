@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatCUIT, parseDecimalAR, validateCUIT } from '@/lib/utils'
+import { formatCUIT, formatDateAR, parseDecimalAR, validateCUIT } from '@/lib/utils'
 
 describe('validateCUIT', () => {
   it('acepta CUITs válidos con y sin guiones', () => {
@@ -38,5 +38,16 @@ describe('parseDecimalAR', () => {
     expect(parseDecimalAR('USD 12,5')).toBe(12.5)
     expect(parseDecimalAR('')).toBe(0)
     expect(parseDecimalAR('abc')).toBe(0)
+  })
+})
+
+describe('formatDateAR', () => {
+  it('una fecha sola (AAAA-MM-DD) es ese día, sin corrimiento por huso horario', () => {
+    expect(formatDateAR('2026-12-31')).toBe('31/12/2026')
+    expect(formatDateAR('2027-01-01')).toBe('01/01/2027')
+  })
+  it('sin fecha o con basura devuelve la raya', () => {
+    expect(formatDateAR(null)).toBe('—')
+    expect(formatDateAR('no es fecha')).toBe('—')
   })
 })

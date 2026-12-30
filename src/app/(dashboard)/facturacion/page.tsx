@@ -59,6 +59,7 @@ import { esClienteExterior, etiquetaIdFiscal, idFiscalParaMostrar } from '@/lib/
 import { refreshInventoryCache } from '@/hooks/useColppyStock'
 import { puedeFacturaDirecta } from '@/lib/facturacion/factura-directa-ui'
 import { withClientReference } from '@/lib/quotes/client-reference'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 // ─── Helpers ─────────────────────────────────────────
 
@@ -230,6 +231,7 @@ interface HistorialData {
 // ─── Main Component ──────────────────────────────────
 
 export default function FacturacionPage() {
+  const sis = useMotorContable() ? 'Contabilidad' : 'Colppy'
   const [boardData, setBoardData] = useState<BoardData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -353,7 +355,7 @@ export default function FacturacionPage() {
       // Paso 1: Sincronizar stock desde Colppy → persiste stockQuantity en DB
       const result = await refreshInventoryCache()
       if (!result.success) {
-        toast.error('Error al actualizar stock desde Colppy')
+        toast.error(`Error al actualizar stock desde ${sis}`)
         return
       }
 
@@ -363,14 +365,14 @@ export default function FacturacionPage() {
           `Stock sincronizado: ${sync.updated} productos actualizados, ${sync.unchanged} sin cambios`
         )
       } else {
-        toast.success(`Stock actualizado: ${result.total} productos desde Colppy`)
+        toast.success(`Stock actualizado: ${result.total} productos desde ${sis}`)
       }
 
       // Paso 2: Recargar el tablero (ahora stockQuantity en DB está actualizado)
       await fetchBoard()
     } catch (error) {
       console.error('Error refreshing stock:', error)
-      toast.error('Error al actualizar stock desde Colppy')
+      toast.error(`Error al actualizar stock desde ${sis}`)
     } finally {
       setRefreshingStock(false)
     }
@@ -701,7 +703,7 @@ export default function FacturacionPage() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Facturación</h1>
           <p className="text-gray-600 mt-1">
-            Tablero de cotizaciones aceptadas — envío de borradores a Colppy
+            Tablero de cotizaciones aceptadas — envío de borradores a {sis}
           </p>
         </div>
         <div className="flex gap-2">

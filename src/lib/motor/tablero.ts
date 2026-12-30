@@ -73,6 +73,17 @@ export interface TableroMotor {
 
 const sumaMotor = (s: SaldoMotor[]) => r2(s.reduce((a, x) => a + (Number(x.balance) || 0), 0) / 100)
 
+/** De esos CUIT, cuáles tienen ficha en el ERP (el CUIT puede estar guardado con o sin guiones) */
+async function cuitsConFicha(kind: 'CUSTOMER' | 'SUPPLIER', cuits: string[]): Promise<Set<string>> {
+  const conGuiones = (c: string) => `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}`
+  const variantes = cuits.flatMap((c) => [c, conGuiones(c)])
+  const filas =
+    kind === 'CUSTOMER'
+      ? (await prisma.customer.findMany({ where: { cuit: { in: variantes } }, select: { cuit: true } })).map((c) => c.cuit)
+      : (await prisma.supplier.findMany({ where: { taxId: { in: variantes } }, select: { taxId: true } })).map((s) => s.taxId)
+  return new Set(filas.map(soloDigitos))
+}
+
 export async function armarTableroMotor(): Promise<TableroMotor> {
   const t0 = Date.now()
   let salud: TableroMotor['salud']
@@ -100,7 +111,15 @@ export async function armarTableroMotor(): Promise<TableroMotor> {
     if (!salud.ok) return { filas: [], error: 'El motor no responde', totalErp: totalErp(fichas), totalMotor: null }
     try {
       const saldos = await motorSaldos(kind)
-      return { filas: diferenciasDeSaldo(fichas, saldos), totalErp: totalErp(fichas), totalMotor: sumaMotor(saldos) }
+      const filas = diferenciasDeSaldo(fichas, saldos)
+      // Arriba solo se leyeron las fichas con saldo: un tercero del motor que
+      // tiene ficha en el ERP con saldo cero no es "sin ficha", es $0
+      const sinSaldoErp = filas.filter((f) => f.erp === null && f.cuit)
+      if (sinSaldoErp.length) {
+        const conFicha = await cuitsConFicha(kind, sinSaldoErp.map((f) => f.cuit))
+        for (const f of sinSaldoErp) if (conFicha.has(f.cuit)) f.erp = 0
+      }
+      return { filas, totalErp: totalErp(fichas), totalMotor: sumaMotor(saldos) }
     } catch (e) {
       return { filas: [], error: (e as Error).message, totalErp: totalErp(fichas), totalMotor: null }
     }

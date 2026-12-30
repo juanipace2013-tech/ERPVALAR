@@ -35,6 +35,7 @@ import {
 } from '@/lib/pagos-proveedores/registrar'
 import {
   MotorError,
+  idTerceroMotor,
   motorChequeras,
   motorFicha,
   motorOperacion,
@@ -118,6 +119,26 @@ export function impagasProveedorDesdeMotor(p: PendientesMotor): ImpagaParaPantal
     descripcion: '',
   }))
   return [...docs, ...creditos]
+}
+
+// ── Facturas adeudadas (panel del proveedor) ────────────────────────────────
+
+/**
+ * Lo que se le debe al proveedor según el motor, con la forma de
+ * facturasAdeudadas (Colppy). Solo lee: un proveedor que el motor todavía no
+ * conoce (sin movimientos) devuelve la lista vacía. El saldo es el neto
+ * (comprobantes menos saldos a nuestro favor).
+ */
+export async function facturasAdeudadasMotor(supplierId: string): Promise<{ colppyId: string; impagas: ImpagaParaPantalla[]; saldo: number }> {
+  const s = await proveedorErp(supplierId)
+  const party = idTerceroMotor('PROVEEDOR', String(s.taxId).replace(/\D/g, ''))
+  try {
+    const pendientes = await motorPendientes(party)
+    return { colppyId: party, impagas: impagasProveedorDesdeMotor(pendientes), saldo: r2((Number(pendientes.balance) || 0) / 100) }
+  } catch (e) {
+    if (e instanceof MotorError && (e.status === 400 || e.status === 404)) return { colppyId: party, impagas: [], saldo: 0 }
+    throw comoOrdenPagoError(e)
+  }
 }
 
 // ── Preparar ────────────────────────────────────────────────────────────────

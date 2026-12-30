@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatCurrency } from '@/lib/utils'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 interface CobroListado {
   id: string
@@ -45,6 +46,7 @@ function fechaIso(s: string) {
 
 /** Recibos cargados desde el ERP (de un cliente o de todos) */
 export default function RecibosErp({ clienteId, version, conCliente }: { clienteId?: string; version: number; conCliente?: boolean }) {
+  const sis = useMotorContable() ? 'Contabilidad' : 'Colppy'
   const [cobros, setCobros] = useState<CobroListado[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -110,7 +112,7 @@ export default function RecibosErp({ clienteId, version, conCliente }: { cliente
       const r = await fetch(`/api/cobros/${id}/verificar`, { method: 'POST' })
       const d = await r.json().catch(() => null)
       if (!r.ok) toast.error(d?.error || `No se pudo verificar (HTTP ${r.status})`)
-      else if (d?.estado === 'REGISTRADA') toast.success('Colppy tiene el cobro: quedó registrado')
+      else if (d?.estado === 'REGISTRADA') toast.success(`${sis} tiene el cobro: quedó registrado`)
       else toast.message(d?.error || 'Sin cambios')
       await cargar()
     } finally {
@@ -130,7 +132,7 @@ export default function RecibosErp({ clienteId, version, conCliente }: { cliente
   if (cobros.length === 0) {
     return (
       <div className="p-10 text-center text-sm text-muted-foreground">
-        Todavía no se cargó ningún cobro desde el ERP{clienteId ? ' para este cliente' : ''}. Los recibos hechos directamente en Colppy no aparecen acá.
+        Todavía no se cargó ningún cobro desde el ERP{clienteId ? ' para este cliente' : ''}. Los recibos hechos directamente en {sis} no aparecen acá.
       </div>
     )
   }

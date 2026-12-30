@@ -60,6 +60,7 @@ interface Props {
 
 export default function TabFacturasAdeudadas({ colppyId, customerId, cuit, nombre }: Props) {
   const motor = useMotorContable()
+  const sis = motor ? 'Contabilidad' : 'Colppy'
   /** Facturas tildadas para cobrar (id de Colppy) */
   const [tildadas, setTildadas] = useState<Set<string>>(new Set())
   const [cobroAbierto, setCobroAbierto] = useState(false)
@@ -327,7 +328,7 @@ export default function TabFacturasAdeudadas({ colppyId, customerId, cuit, nombr
             >
               <SheetHeader className="border-b">
                 <SheetTitle>Nuevo cobro</SheetTitle>
-                <SheetDescription>{nombre ? `${nombre} · ` : ''}el recibo se da de alta en Colppy</SheetDescription>
+                <SheetDescription>{nombre ? `${nombre} · ` : ''}el recibo se da de alta en {sis}</SheetDescription>
               </SheetHeader>
               <div className="flex-1 overflow-y-auto p-4">
                 {cobroAbierto && (

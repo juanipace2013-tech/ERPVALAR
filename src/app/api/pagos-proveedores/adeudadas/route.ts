@@ -1,7 +1,7 @@
 /**
  * GET /api/pagos-proveedores/adeudadas?supplierId= — facturas adeudadas al
- * proveedor, en vivo de Colppy (Proveedor/facturas_impagas_proveedor), con el
- * saldo total. Solo lectura. Lo usa el panel del proveedor (Proveedores →
+ * proveedor, en vivo de Colppy (Proveedor/facturas_impagas_proveedor) o del
+ * motor contable (MOTOR_CONTABLE=1), con el saldo total. Solo lectura. Lo usa el panel del proveedor (Proveedores →
  * Gestión) para la pestaña "Facturas adeudadas".
  * Roles: ADMIN, GERENTE, CONTADOR.
  */
@@ -10,6 +10,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole, ROLES } from '@/lib/authz'
 import { logger } from '@/lib/logger'
 import { OrdenPagoError, facturasAdeudadas } from '@/lib/pagos-proveedores/registrar'
+import { motorHabilitado } from '@/lib/motor/cliente'
+import { facturasAdeudadasMotor } from '@/lib/motor/pagos'
 
 export const maxDuration = 60
 
@@ -22,7 +24,7 @@ export async function GET(req: NextRequest) {
   const supplierId = req.nextUrl.searchParams.get('supplierId') || ''
   if (!supplierId) return NextResponse.json({ error: 'Falta el proveedor', codigo: 'PEDIDO_INVALIDO' }, { status: 400 })
   try {
-    return NextResponse.json(await facturasAdeudadas(supplierId))
+    return NextResponse.json(motorHabilitado() ? await facturasAdeudadasMotor(supplierId) : await facturasAdeudadas(supplierId))
   } catch (e) {
     if (e instanceof OrdenPagoError) return NextResponse.json({ error: e.message, codigo: e.codigo, ...e.extra }, { status: e.status })
     logger.error('[Pagos proveedores] Error leyendo adeudadas', { supplierId, error: (e as Error).message })

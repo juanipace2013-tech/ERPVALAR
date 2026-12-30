@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatCurrency } from '@/lib/utils'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import RecibosErp from '@/components/cobros/RecibosErp'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 interface ClienteLista {
   id: string
@@ -32,6 +33,7 @@ const POR_PAGINA = 50
 const fichaCobro = (id: string) => `/clientes/${encodeURIComponent(id)}?tab=facturas`
 
 function CobrosGestion() {
+  const sis = useMotorContable() ? 'Contabilidad' : 'Colppy'
   const router = useRouter()
   const searchParams = useSearchParams()
   // Enlaces viejos (/cobros?cliente=<id>): van a la ficha del cliente
@@ -111,7 +113,7 @@ function CobrosGestion() {
           <HandCoins className="h-7 w-7" />
           Cobros
         </h1>
-        <p className="text-muted-foreground">Tocá un cliente para abrir su ficha en &quot;Facturas Adeudadas&quot; y cargarle el cobro. El recibo se registra en Colppy.</p>
+        <p className="text-muted-foreground">Tocá un cliente para abrir su ficha en &quot;Facturas Adeudadas&quot; y cargarle el cobro. El recibo se registra en {sis}.</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -181,7 +183,7 @@ function CobrosGestion() {
 
             <div className="mt-3 flex items-center justify-between text-sm text-muted-foreground">
               <span>
-                {total} cliente{total === 1 ? '' : 's'} · saldos del último sync con Colppy
+                {total} cliente{total === 1 ? '' : 's'} · saldos del último sync con {sis}
               </span>
               <div className="flex items-center gap-1">
                 <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Página anterior" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>

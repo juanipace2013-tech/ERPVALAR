@@ -102,6 +102,12 @@ export function formatCurrency(
  */
 export function formatDateAR(date: Date | string | null | undefined): string {
   if (!date) return '—'
+  // Fecha sola (AAAA-MM-DD, como las del motor contable): es ese día, sin pasar
+  // por UTC (new Date la tomaría a medianoche UTC = el día anterior en Argentina)
+  if (typeof date === 'string') {
+    const sola = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim())
+    if (sola) return `${sola[3]}/${sola[2]}/${sola[1]}`
+  }
   const d = typeof date === 'string' ? new Date(date) : date
   if (isNaN(d.getTime())) return '—'
   return d.toLocaleDateString('es-AR', {

@@ -280,8 +280,9 @@ export function operacionNcSobreFacturaMotor(
  * factura anterior al corte): va a la cuenta de ventas, un renglón por
  * alícuota, y se aplica después al comprobante con allocateCredit.
  */
-export function operacionNcPorImporteMotor(nc: FacturaParaMotor): { op: OperacionMotor } {
-  const cuenta = cuentaVentasMotor()
+export function operacionNcPorImporteMotor(nc: FacturaParaMotor, opts: { anticipo?: boolean } = {}): { op: OperacionMotor } {
+  // NC de una factura de anticipo: revierte el pasivo Anticipo de Clientes, no Ventas
+  const cuenta = opts.anticipo ? cuentaAnticipoClientesMotor() : cuentaVentasMotor()
   const { currency, rate } = monedaMotor(nc)
   const declared = { net: centavos(nc.subtotal), tax: centavos(nc.taxAmount) }
   const nombre = `Nota de crédito ${nc.invoiceNumber}`

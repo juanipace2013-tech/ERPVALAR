@@ -170,6 +170,12 @@ async function registrarFactura(inv: FacturaCargada, f: FacturaParaMotor, actor:
   return r.duplicada
 }
 
+/** ¿Todos los renglones de la factura van a Anticipo de Clientes? */
+async function esFacturaDeAnticipo(invoiceId: string): Promise<boolean> {
+  const items = await prisma.invoiceItem.findMany({ where: { invoiceId }, select: { cuentaContable: true } })
+  return items.length > 0 && items.every((i) => i.cuentaContable === 'ANTICIPO_CLIENTES')
+}
+
 /** Registra la nota de crédito y la aplica a su factura */
 async function registrarNotaCredito(inv: FacturaCargada, f: FacturaParaMotor, actor: string, avisos: string[], profundidad: number): Promise<boolean> {
   const idNc = idVentaMotor(inv.invoiceNumber)
@@ -193,12 +199,17 @@ async function registrarNotaCredito(inv: FacturaCargada, f: FacturaParaMotor, ac
     if (confirmada(opOrigen)) documento = idOrigen
   }
 
+  // NC de una factura de anticipo (todos sus renglones a Anticipo de Clientes):
+  // los renglones de la NC revierten esa cuenta, no Ventas, y no hay mercadería
+  const anticipo = origen ? await esFacturaDeAnticipo(origen.id) : false
+  if (anticipo) f = { ...f, items: f.items.map((i) => ({ ...i, sku: null, product: null, cuentaContable: 'ANTICIPO_CLIENTES' })) }
+
   let duplicada = true
   if (!confirmada(await motorOperacion(idNc))) {
     duplicada = false
-    const devuelve = ncDevuelveMercaderia(f)
+    const devuelve = anticipo ? false : ncDevuelveMercaderia(f)
     let registrada = false
-    if (documento && devuelve) {
+    if (documento && (devuelve || anticipo)) {
       const skus = await skusDeItemsColppy(inv)
       const { op, avisos: avisosRenglones } = operacionNcSobreFacturaMotor(f, documento, skus)
       const r = await motorStage(op, actor)
@@ -219,7 +230,7 @@ async function registrarNotaCredito(inv: FacturaCargada, f: FacturaParaMotor, ac
       )
     }
     if (!registrada) {
-      const r = exigir(await motorStage(operacionNcPorImporteMotor(f).op, actor))
+      const r = exigir(await motorStage(operacionNcPorImporteMotor(f, { anticipo }).op, actor))
       duplicada = r.duplicada
     }
   }

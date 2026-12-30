@@ -36,6 +36,9 @@ vi.mock('@/lib/prisma', () => {
     })
   return {
     prisma: {
+      invoiceItem: {
+        findMany: vi.fn(async ({ where }: Fila) => ((tablas.invoices.get(where.invoiceId) as Fila | undefined)?.items ?? []) as Fila[]),
+      },
       invoice: {
         findUnique: vi.fn(async ({ where }: Fila) => { tablas.llamadasDb++; return completa(tablas.invoices.get(where.id) as Fila | undefined) }),
         findMany: vi.fn(async ({ where }: Fila) => {
@@ -283,6 +286,19 @@ describe('MOTOR_CONTABLE=1: nota de crédito', () => {
     expect(stages()[0].data).toMatchObject({ document: 'ERP-A-0007-00000123', restock: true, lines: [{ article: '2025 04', quantity: 1000, price: 15000, discount: 0 }] })
     expect(stages()[1].data).toEqual({ credit: 'ERP-NCA-0007-00000009', document: 'ERP-A-0007-00000123', amount: 18150, date: '2027-01-06' })
     expect(fila('nc1').colppySyncStatus).toBe('MOTOR_OK')
+  })
+
+  it('NC de una factura de anticipo: revierte Anticipo de Clientes (216100), sin mercadería', async () => {
+    const anticipo = { sku: null, product: null, description: 'Anticipo 30 % OC 4500', quantity: '1', unitPrice: '300.00', discount: '0', taxRate: '21', subtotal: '300.00', lineaFactura: null }
+    guardar(
+      factura({ colppySyncStatus: 'MOTOR_OK', items: [{ ...anticipo, cuentaContable: 'ANTICIPO_CLIENTES' }] }),
+      notaCredito({ notes: 'Nota de crédito TOTAL s/ A-0007-00000123. CAE 1.', subtotal: '300.00', taxAmount: '63.00', total: '363.00', items: [{ ...anticipo, lineaFactura: 0 }] })
+    )
+    enMotor('ERP-A-0007-00000123')
+    const r = await registrarVentaEnMotor('nc1')
+    expect(r.estado).toBe('OK')
+    expect(stages()[0]).toMatchObject({ id: 'ERP-NCA-0007-00000009', kind: 'invoiceCredit' })
+    expect(stages()[0].data).toMatchObject({ document: 'ERP-A-0007-00000123', restock: false, lines: [{ account: '216100', name: 'Anticipo 30 % OC 4500', quantity: 1000, price: 30000, discount: 0 }] })
   })
 
   it('la factura es posterior al corte y todavía no está en el motor: la registra primero', async () => {

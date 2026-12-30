@@ -44,6 +44,8 @@ describe('cartera de cheques', () => {
     const d = armarDepositoCheques({ idempotencyKey: CLAVE, cuenta: 'Banco Galicia', fecha: '2027-01-07', cheques: ['OPEN-1:C', 'OPEN-2:C'] }, CARTERA, CUENTAS)
     expect(d.operacion).toEqual({ id: `ERP-DEP-${CLAVE}`, kind: 'checkDeposit', data: { bank: 'GALICIA-ARS', date: '2027-01-07', checks: ['OPEN-1:C', 'OPEN-2:C'] } })
     expect(d.total).toBe(1321402.6)
+    const conNro = armarDepositoCheques({ idempotencyKey: CLAVE, cuenta: 'Banco Galicia', fecha: '2027-01-07', cheques: ['OPEN-1:C'], referencia: ' 23164987 ' }, CARTERA, CUENTAS)
+    expect((conNro.operacion.data as { description?: string }).description).toBe('Depósito de cheques N° 23164987')
   })
 
   it('depósito: rechaza un cheque que ya salió, una tarjeta, repetidos y un pedido vacío', () => {

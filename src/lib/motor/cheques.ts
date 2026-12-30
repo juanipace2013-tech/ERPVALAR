@@ -58,6 +58,8 @@ export interface PedidoDeposito {
   /** AAAA-MM-DD */
   fecha: string
   cheques: string[]
+  /** N° de depósito o referencia del banco (opcional), como en Colppy */
+  referencia?: string
 }
 
 /** Arma el depósito para el motor (`kind: 'checkDeposit'`). Función pura. */
@@ -74,9 +76,10 @@ export function armarDepositoCheques(p: PedidoDeposito, cartera: ChequeCartera[]
     if (!c || c.estado !== 'EN_CARTERA') throw new ChequesError(`El cheque ${c?.numero ?? id} ya no está en cartera`)
     return c
   })
+  const referencia = (p.referencia ?? '').trim().slice(0, 40)
   const total = Math.round(elegidos.reduce((a, c) => a + c.importe * 100, 0)) / 100
   return {
-    operacion: { id: `ERP-DEP-${p.idempotencyKey}`, kind: 'checkDeposit', data: { bank: cuenta.idMotor, date: p.fecha, checks: elegidos.map((c) => c.id) } },
+    operacion: { id: `ERP-DEP-${p.idempotencyKey}`, kind: 'checkDeposit', data: { bank: cuenta.idMotor, date: p.fecha, checks: elegidos.map((c) => c.id), ...(referencia ? { description: `Depósito de cheques N° ${referencia}` } : {}) } },
     total,
     cheques: elegidos,
   }

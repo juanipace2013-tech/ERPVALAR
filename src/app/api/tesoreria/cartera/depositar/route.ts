@@ -1,5 +1,5 @@
 /**
- * POST /api/tesoreria/cartera/depositar { idempotencyKey, cuenta, fecha, cheques: [id] }
+ * POST /api/tesoreria/cartera/depositar { idempotencyKey, cuenta, fecha, cheques: [id], referencia? }
  * Deposita cheques de la cartera en un banco (Banco contra Valores a Depositar).
  * Roles: ADMIN, GERENTE, CONTADOR.
  */
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
 
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null
   const cheques = Array.isArray(b?.cheques) ? b.cheques.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 120).slice(0, 100) : []
-  const pedido = { idempotencyKey: String(b?.idempotencyKey ?? ''), cuenta: String(b?.cuenta ?? '').slice(0, 120), fecha: String(b?.fecha ?? ''), cheques }
+  const pedido = { idempotencyKey: String(b?.idempotencyKey ?? ''), cuenta: String(b?.cuenta ?? '').slice(0, 120), fecha: String(b?.fecha ?? ''), cheques, referencia: String(b?.referencia ?? '') }
   try {
     const r = await depositarChequesMotor(pedido, session.user.email || undefined)
     logger.info(`[Cheques] Depósito de ${r.cantidad} cheque(s) por ${r.total} en ${pedido.cuenta}`)

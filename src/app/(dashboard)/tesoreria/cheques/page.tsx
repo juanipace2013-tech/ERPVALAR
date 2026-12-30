@@ -61,6 +61,7 @@ export default function CarteraChequesPage() {
   const [elegidos, setElegidos] = useState<Set<string>>(new Set())
   const [cuenta, setCuenta] = useState('')
   const [fecha, setFecha] = useState(hoy)
+  const [referencia, setReferencia] = useState('')
   const [confirmando, setConfirmando] = useState(false)
   const [enviando, setEnviando] = useState(false)
   // Misma clave mientras no cambie lo que se deposita: reintentar no duplica
@@ -115,7 +116,7 @@ export default function CarteraChequesPage() {
     })
 
   async function depositar() {
-    const pedido = { cuenta, fecha, cheques: marcados.map((c) => c.id) }
+    const pedido = { cuenta, fecha, cheques: marcados.map((c) => c.id), referencia: referencia.trim() }
     const firma = JSON.stringify(pedido)
     if (clave.current?.firma !== firma) clave.current = { firma, uuid: crypto.randomUUID() }
     setEnviando(true)
@@ -132,6 +133,7 @@ export default function CarteraChequesPage() {
       }
       toast.success(`${marcados.length === 1 ? 'Cheque depositado' : `${marcados.length} cheques depositados`} en ${cuenta}: ${imp(totalMarcado)}`)
       clave.current = null
+      setReferencia('')
       setConfirmando(false)
       await cargar()
     } catch {
@@ -231,6 +233,12 @@ export default function CarteraChequesPage() {
                       Fecha de acreditación
                     </Label>
                     <Input id="fecha-deposito" type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} className="w-40" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs" htmlFor="nro-deposito">
+                      N° de depósito (opcional)
+                    </Label>
+                    <Input id="nro-deposito" value={referencia} maxLength={40} onChange={(e) => setReferencia(e.target.value)} className="w-40" />
                   </div>
                   <Button disabled={!marcados.length || !cuenta || !fecha} onClick={() => setConfirmando(true)}>
                     <Landmark className="mr-2 h-4 w-4" />

@@ -14,6 +14,7 @@ import {
 import { Loader2, RefreshCw, AlertCircle } from 'lucide-react'
 import { formatNumber, formatDateAR } from '@/lib/utils'
 import { useMotorContable } from '@/hooks/useMotorContable'
+import HistorialColppy from '@/components/historial/HistorialColppy'
 
 interface CCMovimiento {
   fecha: string
@@ -160,6 +161,7 @@ export default function TabCuentaCorriente({ colppyId, customerId, cuit, saldoIn
           )}
         </CardContent>
       </Card>
+      <HistorialColppy lado="CLIENTE" cuit={cuit} colppyId={colppyId} />
     </div>
   )
 }

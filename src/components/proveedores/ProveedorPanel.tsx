@@ -6,6 +6,7 @@
  * e "Información general", y abajo "Agregar factura" / "Agregar pago", que
  * abren los formularios en un panel lateral sin salir de la pantalla.
  */
+import HistorialColppy from '@/components/historial/HistorialColppy'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -606,6 +607,9 @@ export default function ProveedorPanel({
           </div>
         </SheetContent>
       </Sheet>
+      <div className="p-4 pt-0">
+        <HistorialColppy lado="PROVEEDOR" cuit={proveedor.taxId} colppyId={proveedor.colppyId} />
+      </div>
     </Card>
   )
 }

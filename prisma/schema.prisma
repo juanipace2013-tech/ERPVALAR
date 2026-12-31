@@ -4091,3 +4091,26 @@ model CustomerRiskSnapshot {
   @@index([revisadoEl])
   @@map("customer_risk_snapshots")
 }
+
+// Historial de cuentas corrientes de Colppy hasta el corte con la contabilidad
+// propia (31/12/2026). Solo consulta: se carga con scripts/historial-colppy-importar.ts
+// y no participa de saldos ni asientos.
+model ColppyHistorialMovimiento {
+  id              String   @id // idDiario de Colppy
+  lado            String // CLIENTE | PROVEEDOR
+  colppyTerceroId String
+  cuit            String?
+  razonSocial     String?
+  fecha           DateTime @db.Date
+  tipo            String // FACTURA | NOTA_CREDITO | NOTA_DEBITO | COBRO | PAGO | OTRO
+  comprobante     String?
+  aplicadoA       String?
+  detalle         String?
+  debe            Decimal  @default(0) @db.Decimal(16, 2)
+  haber           Decimal  @default(0) @db.Decimal(16, 2)
+  tipoCambio      Decimal? @db.Decimal(12, 4)
+
+  @@index([lado, cuit, fecha])
+  @@index([lado, colppyTerceroId, fecha])
+  @@map("colppy_historial_movimientos")
+}

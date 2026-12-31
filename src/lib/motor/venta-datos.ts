@@ -25,6 +25,11 @@ export function cuentaVentasMotor(): string {
   return (process.env.MOTOR_CUENTA_VENTAS || '').trim() || '410100'
 }
 
+/** "Diferencia de Cambio" del plan del motor: renglón de una nota de débito por diferencia de cambio */
+export function cuentaDiferenciaCambioMotor(): string {
+  return (process.env.MOTOR_CUENTA_DIFERENCIA_CAMBIO || '').trim() || '541004'
+}
+
 /** Pasivo "Anticipo de Clientes" del plan del motor: renglones de una factura de anticipo */
 export function cuentaAnticipoClientesMotor(): string {
   return (process.env.MOTOR_CUENTA_ANTICIPO_CLIENTES || '').trim() || '216100'
@@ -176,6 +181,10 @@ export function renglonesMotor(
     // Factura de anticipo: el renglón va al pasivo Anticipo de Clientes, sin artículo ni stock
     if (r.cuenta === 'ANTICIPO_CLIENTES') {
       return { account: cuentaAnticipoClientesMotor(), name: (r.descripcion || f.invoiceNumber).trim().slice(0, 200) || f.invoiceNumber, vat, ...base }
+    }
+    // Nota de débito por diferencia de cambio: a la cuenta de diferencias de cambio
+    if (r.cuenta === 'DIFERENCIA_CAMBIO') {
+      return { account: cuentaDiferenciaCambioMotor(), name: (r.descripcion || f.invoiceNumber).trim().slice(0, 200) || f.invoiceNumber, vat, ...base }
     }
     const sku = conArticulos ? r.sku.trim() : ''
     if (sku) {

@@ -25,12 +25,13 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { ArrowLeft, Loader2, FileText, Download, RefreshCw, FileMinus, ExternalLink, AlertTriangle, CheckCircle2, Copy, Globe, Link2, Upload } from 'lucide-react'
+import { ArrowLeft, Loader2, FileText, Download, RefreshCw, FileMinus, FilePlus, ExternalLink, AlertTriangle, CheckCircle2, Copy, Globe, Link2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency as formatCurrencyAR } from '@/lib/utils'
 import { calcularImportesNc, calcularNcImporte, parseNumeroAr, type ContextoNc, type LineaAcreditable } from '@/lib/facturacion/nc-unidades'
 import { esCbteExportacion } from '@/lib/arca/fex-params'
 import { esClienteExterior, etiquetaIdFiscal, idFiscalParaMostrar } from '@/lib/cliente-exterior'
+import { calcularNotaDebito, CONCEPTOS_ND, netoDesdeDiferencia, type ConceptoNotaDebito, type MonedaNotaDebito } from '@/lib/facturacion/nota-debito'
 import { DIAS_ATRAS_NC, fechaMinimaNc, resolverFechaNc } from '@/lib/facturacion/fecha-nc'
 import { fechaYmdLocal } from '@/lib/facturacion/factura-directa-form'
 import { estadoSubidaMl, etiquetaColppyAsociado, ncRequiereRegistroColppy, puedeReintentarColppy } from '@/lib/facturacion/factura-directa-ui'
@@ -207,6 +208,16 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   // Fecha de emisión de la NC (YYYY-MM-DD), como en Colppy: default hoy
   const [ncFecha, setNcFecha] = useState('')
   const [ncLoading, setNcLoading] = useState(false)
+  // Nota de débito
+  const [ndOpen, setNdOpen] = useState(false)
+  const [ndConcepto, setNdConcepto] = useState<ConceptoNotaDebito>('DIFERENCIA_CAMBIO')
+  const [ndMoneda, setNdMoneda] = useState<MonedaNotaDebito>('FACTURA')
+  const [ndImporte, setNdImporte] = useState('')
+  const [ndConIva, setNdConIva] = useState(true)
+  const [ndMotivo, setNdMotivo] = useState('')
+  const [ndFecha, setNdFecha] = useState('')
+  const [ndLoading, setNdLoading] = useState(false)
+  const [ndBloqueada, setNdBloqueada] = useState<string | null>(null)
   // Factura E: carga manual en Colppy (pegar el id)
   const [colppyIdManual, setColppyIdManual] = useState('')
   const [colppyClienteIdManual, setColppyClienteIdManual] = useState('')
@@ -313,6 +324,48 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       toast.success(`${que} copiado`)
     } catch {
       toast.error('No se pudo copiar al portapapeles')
+    }
+  }
+
+  const emitirND = async () => {
+    try {
+      setNdLoading(true)
+      if (!ndPreview || 'error' in ndPreview) throw new Error('Indicá el importe de la nota de débito')
+      const r = await fetch(`/api/facturas/${id}/nota-debito`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          concepto: ndConcepto,
+          neto: ndPreview.neto,
+          moneda: ndMoneda,
+          motivo: ndMotivo.trim() || undefined,
+          fechaEmision: ndFecha || undefined,
+        }),
+      })
+      const data = await r.json()
+      if (!r.ok && data.codigo === 'ARCA_INCIERTO') {
+        // La ND pudo quedar autorizada en ARCA: cerrar y bloquear, nunca reintentar
+        setNdOpen(false)
+        setNdBloqueada(data.error)
+        toast.error('ARCA no confirmó la nota de débito: NO reintentes', { description: data.error, duration: Infinity })
+        fetchInvoice()
+        return
+      }
+      if (!r.ok) throw new Error(data.error || 'Error al emitir la nota de débito')
+      toast.success('Nota de débito emitida', {
+        description: `${data.numero} · ${formatCurrency(data.total, data.moneda)} · CAE ${data.cae}`,
+        duration: 12000,
+        action: data.pdfUrl ? { label: 'Ver PDF', onClick: () => window.open(data.pdfUrl, '_blank') } : undefined,
+      })
+      if (data.pdfUrl) window.open(data.pdfUrl, '_blank')
+      setNdOpen(false)
+      setNdImporte('')
+      setNdMotivo('')
+      fetchInvoice()
+    } catch (e) {
+      toast.error('No se pudo emitir la nota de débito', { description: (e as Error).message, duration: 15000 })
+    } finally {
+      setNdLoading(false)
     }
   }
 
@@ -489,12 +542,36 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       return { error: (e as Error).message }
     }
   })()
+  // Nota de débito: vista previa (formato argentino) y fecha
+  const ndMonedaReal = invoice.currency === 'USD' && ndMoneda === 'FACTURA' ? 'USD' : 'ARS'
+  const ndPreview: null | { error: string } | { neto: number; iva: number; total: number } = (() => {
+    if (!ndImporte.trim()) return null
+    const pedido = parseNumeroAr(ndImporte)
+    if (!(pedido > 0)) return { error: 'Importe inválido (ej.: 112,35)' }
+    try {
+      return calcularNotaDebito(ndConIva ? netoDesdeDiferencia(pedido) : pedido)
+    } catch (e) {
+      return { error: (e as Error).message }
+    }
+  })()
+  const ndFechaError: string | null = (() => {
+    if (!ndOpen) return null
+    if (!ndFecha) return 'Indicá la fecha de la nota de débito'
+    try {
+      resolverFechaNc(ndFecha, new Date(), new Date(invoice.issueDate))
+      return null
+    } catch (e) {
+      return (e as Error).message.replace(/nota de crédito/g, 'nota de débito')
+    }
+  })()
   // La NC de una Factura E va por WSFEX (NC E, fase 2): este diálogo emite NC A/B y no aplica
   const puedeNC = esArca && esFactura && !esExportacion && invoice.status !== 'CANCELLED' && acreditado < Number(invoice.total) - 0.01
   // Factura del ERP todavía sin registrar en Colppy (sin payload): la NC se rechaza hasta registrarla
   // (con el registro en Colppy apagado la NC tampoco va a Colppy: no espera nada)
   const colppyApagado = invoice.colppyRegistro === false
   const ncEsperaColppy = !colppyApagado && ncRequiereRegistroColppy(invoice)
+  // Nota de débito: sobre una factura A/B del ERP (sin FCE ni exportación). Con Colppy prendido se hace en Colppy.
+  const puedeND = esArca && esFactura && !esExportacion && invoice.status !== 'CANCELLED' && (invoice.cbteTipo ?? 0) < 201
   // Subida del PDF a la venta de ML: sin resultado y reciente puede estar en curso (no se ofrece reintentar)
   const subidaMl = invoice.mlOrderInvoice ? estadoSubidaMl(invoice.mlOrderInvoice) : null
   const nroFiscal =
@@ -598,6 +675,21 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           >
             <FileMinus className="h-4 w-4 mr-2" />
             {ncBloqueada ? 'NC sin confirmar en ARCA: revisar' : 'Emitir nota de crédito'}
+          </Button>
+        )}
+        {puedeND && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              setNdFecha(fechaYmdLocal(new Date()))
+              setNdMoneda('FACTURA')
+              setNdOpen(true)
+            }}
+            disabled={!!ndBloqueada || !colppyApagado}
+            title={ndBloqueada ?? (!colppyApagado ? 'Mientras Colppy siga registrando las ventas, la nota de débito se hace en Colppy' : undefined)}
+          >
+            <FilePlus className="h-4 w-4 mr-2" />
+            {ndBloqueada ? 'ND sin confirmar en ARCA: revisar' : 'Emitir nota de débito'}
           </Button>
         )}
         {esFactura && invoice.quote && (
@@ -1391,6 +1483,100 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             >
               {ncLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileMinus className="h-4 w-4 mr-2" />}
               {ncModo === 'UNIDADES' ? 'Emitir NC por devolución' : ncModo === 'IMPORTE' ? 'Emitir NC por importe' : 'Emitir NC total y anular'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={ndOpen} onOpenChange={(o) => !ndLoading && setNdOpen(o)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Emitir nota de débito {invoice.invoiceType}</DialogTitle>
+            <DialogDescription>
+              Se emite en ARCA asociada a la factura {nroFiscal} y queda como deuda nueva del cliente. La factura no cambia.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Concepto</Label>
+              <div className="flex flex-wrap gap-2">
+                {CONCEPTOS_ND.map((c) => (
+                  <Button key={c.valor} type="button" size="sm" variant={ndConcepto === c.valor ? 'default' : 'outline'} onClick={() => setNdConcepto(c.valor)}>
+                    {c.nombre}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-gray-500">
+                {ndConcepto === 'DIFERENCIA_CAMBIO'
+                  ? 'En la contabilidad va a la cuenta Diferencia de Cambio.'
+                  : 'En la contabilidad va a la cuenta Ventas.'}
+              </p>
+            </div>
+            {invoice.currency === 'USD' && (
+              <div className="space-y-2">
+                <Label>Moneda de la nota de débito</Label>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant={ndMoneda === 'FACTURA' ? 'default' : 'outline'} onClick={() => setNdMoneda('FACTURA')}>
+                    Dólares (T/C {Number(invoice.exchangeRate ?? 0).toLocaleString('es-AR')})
+                  </Button>
+                  <Button type="button" size="sm" variant={ndMoneda === 'PESOS' ? 'default' : 'outline'} onClick={() => setNdMoneda('PESOS')}>
+                    Pesos
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="nd-importe">Importe ({ndMonedaReal === 'USD' ? 'USD' : '$'})</Label>
+              <Input
+                id="nd-importe"
+                className="border-gray-400"
+                placeholder="Ej.: 112,35"
+                value={ndImporte}
+                onChange={(e) => setNdImporte(e.target.value)}
+                inputMode="decimal"
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant={ndConIva ? 'default' : 'outline'} onClick={() => setNdConIva(true)}>
+                  Es lo que faltó cobrar (con IVA)
+                </Button>
+                <Button type="button" size="sm" variant={!ndConIva ? 'default' : 'outline'} onClick={() => setNdConIva(false)}>
+                  Es el neto (se suma IVA)
+                </Button>
+              </div>
+              {ndPreview && 'error' in ndPreview && <p className="text-xs text-red-700">{ndPreview.error}</p>}
+              {ndPreview && 'neto' in ndPreview && (
+                <div className="rounded bg-gray-50 p-2 text-sm">
+                  <div className="flex justify-between"><span>Neto</span><span>{formatCurrency(ndPreview.neto, ndMonedaReal)}</span></div>
+                  <div className="flex justify-between"><span>IVA 21%</span><span>{formatCurrency(ndPreview.iva, ndMonedaReal)}</span></div>
+                  <div className="flex justify-between font-semibold"><span>Total ND</span><span>{formatCurrency(ndPreview.total, ndMonedaReal)}</span></div>
+                </div>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="nd-fecha">Fecha de emisión</Label>
+              <Input
+                id="nd-fecha"
+                type="date"
+                className="w-44 border-gray-400"
+                value={ndFecha}
+                min={fechaMinimaNc(new Date(), new Date(invoice.issueDate))}
+                max={fechaYmdLocal(new Date())}
+                onChange={(e) => setNdFecha(e.target.value)}
+              />
+              {ndFechaError && <p className="text-xs text-red-700">{ndFechaError}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="nd-motivo">Motivo</Label>
+              <Textarea id="nd-motivo" className="border-gray-400" value={ndMotivo} onChange={(e) => setNdMotivo(e.target.value)} placeholder="Ej.: pago 2044411 del 30/12 a T/C 1.604,57" rows={2} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNdOpen(false)} disabled={ndLoading}>
+              Cancelar
+            </Button>
+            <Button onClick={emitirND} disabled={ndLoading || !!ndFechaError || !ndPreview || 'error' in ndPreview}>
+              {ndLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FilePlus className="h-4 w-4 mr-2" />}
+              Emitir nota de débito
             </Button>
           </DialogFooter>
         </DialogContent>

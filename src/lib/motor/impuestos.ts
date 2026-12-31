@@ -10,6 +10,7 @@
  * Solo lectura. Los importes del motor vienen en centavos y con signo.
  */
 import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import { motorGet } from './cliente'
 
 export type DocFiscal = {
@@ -441,4 +442,18 @@ export async function armarArchivo(d: ImpuestosMes, id: string): Promise<Descarg
   }
   const hojas = id === 'xlsx:percepciones' ? [hojaPercepcionesIibb(d)] : id === 'xlsx:retenciones' ? [hojaRetencionesIibb(d)] : hojasUnificado(d)
   return { nombre: a.nombre, tipo: XLSX, contenido: await libro(hojas) }
+}
+
+/** Todos los archivos listos del mes en un solo ZIP (el navegador frena varias descargas seguidas). */
+export async function armarZip(d: ImpuestosMes): Promise<Descarga | null> {
+  const zip = new JSZip()
+  let n = 0
+  for (const a of archivosDelMes(d).filter((x) => x.listo)) {
+    const f = await armarArchivo(d, a.id)
+    if (!f) continue
+    zip.file(f.nombre, f.contenido)
+    n++
+  }
+  if (!n) return null
+  return { nombre: `Impuestos ${mesAnio(d.period)}.zip`, tipo: 'application/zip', contenido: await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) }
 }

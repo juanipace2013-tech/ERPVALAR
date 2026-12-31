@@ -1,14 +1,14 @@
 /**
  * GET /api/contabilidad/impuestos/archivo?periodo=AAAA-MM&id=...
  * Baja uno de los archivos del mes para la contadora (TXT de SIFERE, TXT del
- * Libro IVA Digital o Excel). Los ids salen de GET /api/contabilidad/impuestos.
+ * Libro IVA Digital o Excel); id=todos baja un ZIP con todos. Los ids salen de GET /api/contabilidad/impuestos.
  * Solo con MOTOR_CONTABLE=1. Roles: ADMIN, GERENTE, CONTADOR.
  */
 import { auth } from '@/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRole, ROLES } from '@/lib/authz'
 import { MotorError, motorHabilitado } from '@/lib/motor/cliente'
-import { armarArchivo, PERIODO } from '@/lib/motor/impuestos'
+import { armarArchivo, armarZip, PERIODO } from '@/lib/motor/impuestos'
 import { impuestosDelMes } from '@/lib/motor/impuestos-datos'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get('id') || ''
   if (!PERIODO.test(periodo) || !id) return NextResponse.json({ error: 'Falta el mes o el archivo' }, { status: 400 })
   try {
-    const archivo = await armarArchivo(await impuestosDelMes(periodo), id)
+    const datos = await impuestosDelMes(periodo)
+    const archivo = id === 'todos' ? await armarZip(datos) : await armarArchivo(datos, id)
     if (!archivo) return NextResponse.json({ error: 'Ese archivo no está disponible para el mes elegido' }, { status: 404 })
     return new NextResponse(new Uint8Array(archivo.contenido), {
       headers: {

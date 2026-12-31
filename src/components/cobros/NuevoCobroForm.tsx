@@ -645,9 +645,9 @@ export default function NuevoCobroForm({ clienteId, facturasIniciales, onRegistr
                     </TableCell>
                     <TableCell>
                       {m.medio === 'Echeqs' ? (
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <Input
-                            className="h-8 flex-1"
+                            className="h-8 min-w-40 flex-1"
                             placeholder="Banco emisor"
                             aria-label="Banco del e-cheq"
                             maxLength={60}

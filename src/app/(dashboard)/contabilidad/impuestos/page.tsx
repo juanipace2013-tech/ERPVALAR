@@ -131,10 +131,10 @@ export default function ImpuestosDelMesPage() {
 
   const bajarTodos = async (archivos: ArchivoImpuestos[], p: string) => {
     setBajando('todos')
-    let ok = 0
-    for (const a of archivos.filter((x) => x.listo)) if (await bajar(a, p)) ok++
+    const n = archivos.filter((x) => x.listo).length
+    const ok = await bajar({ id: 'todos', nombre: `Impuestos ${p.split('-').reverse().join('-')}.zip`, detalle: '', registros: n, listo: true }, p)
     setBajando(null)
-    toast.success(`Se bajaron ${ok} archivos`)
+    if (ok) toast.success(`Se bajó un ZIP con ${n} archivos`)
   }
 
   const error = datos && 'error' in datos ? datos.error : null

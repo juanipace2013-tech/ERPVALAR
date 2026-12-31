@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/motor/cliente', () => ({ motorGet: vi.fn() }))
 
 import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import {
   archivosDelMes,
   completarCondiciones,
   armarArchivo,
+  armarZip,
   condicionIva,
   hojaIva,
   hojaPercepcionesIibb,
@@ -128,6 +130,13 @@ describe('impuestos del mes', () => {
     expect(wb.worksheets).toHaveLength(9)
     expect(wb.getWorksheet('Iva Compras')!.getCell('N6').value).toBe(893900)
     expect(await armarArchivo(MES, 'xlsx:no-existe')).toBeNull()
+  })
+
+  it('"Bajar todos" arma un ZIP con cada archivo listo del mes', async () => {
+    const zip = await armarZip(MES)
+    expect(zip!.nombre).toMatch(/^Impuestos \d{2}-\d{4}\.zip$/)
+    const dentro = Object.keys((await JSZip.loadAsync(zip!.contenido)).files).sort()
+    expect(dentro).toEqual(archivosDelMes(MES).filter((x) => x.listo).map((x) => x.nombre).sort())
   })
 
   it('si al Libro IVA Digital le faltan datos, avisa y no ofrece esos TXT', async () => {

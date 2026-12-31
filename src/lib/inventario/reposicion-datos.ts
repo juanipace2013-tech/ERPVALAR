@@ -15,7 +15,7 @@ export async function inventarioReposicion(fecha: string): Promise<InventarioRep
   const [productos, items, tcs, stock] = await Promise.all([
     prisma.product.findMany({
       where: conMotor ? {} : { stockQuantity: { gt: 0 } },
-      select: { sku: true, name: true, brand: true, stockQuantity: true, lastCostUsd: true, lastCost: true, averageCost: true },
+      select: { sku: true, name: true, brand: true, stockQuantity: true, lastCostUsd: true, listPriceUSD: true, lastCost: true, averageCost: true },
     }),
     prisma.purchaseInvoiceItem.findMany({
       where: {
@@ -61,6 +61,7 @@ export async function inventarioReposicion(fecha: string): Promise<InventarioRep
         cantidad: unidadesDeStock(s.quantity),
         costoContable: costoDeStock(s.unitCost),
         costoUsd: p?.lastCostUsd == null ? null : Number(p.lastCostUsd),
+        listaUsd: p?.listPriceUSD == null ? null : Number(p.listPriceUSD),
       }
     })
   } else {
@@ -71,6 +72,7 @@ export async function inventarioReposicion(fecha: string): Promise<InventarioRep
       cantidad: p.stockQuantity,
       costoContable: p.averageCost != null ? Number(p.averageCost) : p.lastCost != null ? Number(p.lastCost) : null,
       costoUsd: p.lastCostUsd == null ? null : Number(p.lastCostUsd),
+      listaUsd: p.listPriceUSD == null ? null : Number(p.listPriceUSD),
     }))
   }
   return armarInventarioReposicion(articulos, compras, cotizacionesPorFecha(tcs), fecha, stock ? 'MOTOR' : 'ERP')

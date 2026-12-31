@@ -2,7 +2,8 @@
 
 /**
  * Inventario valuado a costo de reposición, para el cierre: cada artículo con
- * existencia valuado con su última compra al tipo de cambio de la fecha.
+ * existencia valuado a lista menos el descuento de compra de la marca, al tipo
+ * de cambio de la fecha.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
@@ -13,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getLocalDateString } from '@/lib/utils'
-import { ORIGEN, type InventarioReposicion, type OrigenCosto } from '@/lib/inventario/reposicion'
+import { ORIGEN, ORIGENES, type InventarioReposicion, type OrigenCosto } from '@/lib/inventario/reposicion'
 
 const imp = (n: number | null) => (n == null ? '—' : n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 const pesos = (n: number) => `$ ${imp(n)}`
@@ -72,7 +73,7 @@ export default function InventarioReposicionPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Inventario a reposición</h1>
-          <p className="text-sm text-muted-foreground">Cada artículo con existencia, valuado con su última compra al dólar de la fecha.</p>
+          <p className="text-sm text-muted-foreground">Cada artículo con existencia, valuado a lista menos el descuento de compra, al dólar de la fecha.</p>
         </div>
         <div className="flex items-end gap-2">
           <div className="space-y-1">
@@ -161,7 +162,7 @@ export default function InventarioReposicionPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(['COMPRA', 'LISTA', 'SIN_DATO'] as OrigenCosto[]).map((k) => (
+                  {ORIGENES.map((k) => (
                     <TableRow key={k}>
                       <TableCell>{ORIGEN[k]}</TableCell>
                       <TableCell className="text-right">{inv.totales.porOrigen[k].articulos}</TableCell>
@@ -187,9 +188,11 @@ export default function InventarioReposicionPage() {
                 <div className="flex gap-2">
                   <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" aria-label="Origen del costo" value={origen} onChange={(e) => setOrigen(e.target.value as OrigenCosto | 'TODOS')}>
                     <option value="TODOS">Todos los orígenes</option>
-                    <option value="COMPRA">Última compra</option>
-                    <option value="LISTA">Costo de lista</option>
-                    <option value="SIN_DATO">Sin dato</option>
+                    {ORIGENES.map((k) => (
+                      <option key={k} value={k}>
+                        {ORIGEN[k]}
+                      </option>
+                    ))}
                   </select>
                   <Input className="h-9 w-64" placeholder="Buscar código, artículo o marca" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
                 </div>

@@ -6,7 +6,7 @@ const COTS = [
   { fecha: '2026-06-01', tc: 1000 },
   { fecha: '2026-12-29', tc: 1600 },
 ]
-const art = (a: Partial<ArticuloStock>): ArticuloStock => ({ sku: 'A', nombre: 'Art', marca: 'GENEBRE', cantidad: 10, costoContable: 800, costoUsd: null, ...a })
+const art = (a: Partial<ArticuloStock>): ArticuloStock => ({ sku: 'A', nombre: 'Art', cantidad: 10, costoContable: 800, costoUsd: null, listaUsd: null, marca: 'OTRA', ...a })
 const compra = (c: Partial<UltimaCompra>): UltimaCompra => ({ fecha: '2026-06-10', precio: 1000, moneda: 'ARS', tc: 1, comprobante: 'FC A00031-00000001', ...c })
 
 describe('inventario a reposición', () => {
@@ -29,11 +29,22 @@ describe('inventario a reposición', () => {
     expect(inv.avisos).toEqual([])
   })
 
+  it('GENEBRE, WINTERS y JMH/CENI van a lista menos el descuento de compra, antes que cualquier otro dato', () => {
+    const arts = [art({ sku: 'G', marca: 'Genebre', listaUsd: 100, costoUsd: 1 }), art({ sku: 'W', marca: 'WINTERS', listaUsd: 100 }), art({ sku: 'C', marca: 'CENI', listaUsd: 100 }), art({ sku: 'X', marca: 'CEPEX', listaUsd: 100, costoUsd: 40 })]
+    const inv = armarInventarioReposicion(arts, new Map([['G', compra({})]]), COTS, '2026-12-29', 'ERP')
+    const de = (sku: string) => inv.filas.find((f) => f.sku === sku)!
+    expect([de('G').origen, de('G').costoUsd, de('G').costoReposicion]).toEqual(['LISTA', 70, 112000])
+    expect(de('G').detalle).toBe('Lista USD 100,00 menos 30 %')
+    expect(de('W').costoUsd).toBe(35)
+    expect(de('C').costoUsd).toBe(65)
+    expect([de('X').origen, de('X').costoUsd]).toEqual(['COSTO', 40])
+  })
+
   it('sin compra usa el costo en dólares del artículo, y sin nada queda al contable con aviso', () => {
     const inv = armarInventarioReposicion([art({ sku: 'L', costoUsd: 2 }), art({ sku: 'S' }), art({ sku: 'Z', cantidad: 0 })], new Map(), COTS, '2026-12-29', 'MOTOR')
     const l = inv.filas.find((f) => f.sku === 'L')!
     const s = inv.filas.find((f) => f.sku === 'S')!
-    expect(l.origen).toBe('LISTA')
+    expect(l.origen).toBe('COSTO')
     expect(l.valorReposicion).toBe(32000)
     expect(s.origen).toBe('SIN_DATO')
     expect(s.valorReposicion).toBe(8000)
@@ -54,6 +65,6 @@ describe('inventario a reposición', () => {
     const ws = wb.getWorksheet('Inventario')!
     expect(ws.getRow(6).getCell(1).value).toBe('B')
     expect(ws.getRow(8).getCell(9).value).toBe(64000)
-    expect(wb.getWorksheet('Resumen')!.getRow(2).getCell(2).value).toBe(1)
+    expect(wb.getWorksheet('Resumen')!.getRow(3).getCell(2).value).toBe(1)
   })
 })

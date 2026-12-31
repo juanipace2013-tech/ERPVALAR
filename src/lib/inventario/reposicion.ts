@@ -1,12 +1,15 @@
 /**
  * Inventario valuado a costo de reposición: cada artículo con existencia,
- * valuado con su última compra llevada al tipo de cambio de la fecha elegida.
+ * valuado a lo que cuesta reponerlo hoy, al tipo de cambio de la fecha elegida.
  *
  * Orden de fuentes por artículo:
- *  1. Última factura de compra cargada en el ERP: precio en pesos → dólares al
+ *  1. Precio de lista en dólares menos el descuento de compra de la marca
+ *     (regla de Santiago, 30/12/2026: GENEBRE 30 %, WINTERS 65 %, JMH/CENI 35 %).
+ *  2. Costo en dólares cargado en el artículo (Todoválvulas y otras listas ya
+ *     cargadas con su descuento).
+ *  3. Última factura de compra cargada en el ERP: precio en pesos → dólares al
  *     tipo de cambio de esa fecha → pesos al tipo de cambio de cierre.
- *  2. Costo en dólares cargado en el artículo (listas de proveedor).
- *  3. Sin dato: queda al costo contable y se informa aparte, para que nadie
+ *  4. Sin dato: queda al costo contable y se informa aparte, para que nadie
  *     tome el total como reposición completa.
  *
  * Funciones puras: los datos los junta `reposicion-datos.ts`.
@@ -14,7 +17,11 @@
 import ExcelJS from 'exceljs'
 import { cotizacionDeFecha, type Cotizacion } from '@/lib/motor/bimonetario'
 
-export type OrigenCosto = 'COMPRA' | 'LISTA' | 'SIN_DATO'
+export type OrigenCosto = 'LISTA' | 'COSTO' | 'COMPRA' | 'SIN_DATO'
+export const ORIGENES: OrigenCosto[] = ['LISTA', 'COSTO', 'COMPRA', 'SIN_DATO']
+
+/** Descuento de compra sobre la lista en dólares, por marca (en %) */
+export const DESCUENTO_COMPRA: Record<string, number> = { GENEBRE: 30, WINTERS: 65, JMH: 35, CENI: 35 }
 
 export interface ArticuloStock {
   sku: string
@@ -26,6 +33,8 @@ export interface ArticuloStock {
   costoContable: number | null
   /** Costo en dólares cargado en el artículo */
   costoUsd: number | null
+  /** Precio de lista en dólares */
+  listaUsd: number | null
 }
 
 export interface UltimaCompra {
@@ -95,9 +104,18 @@ export function armarInventarioReposicion(
     if (!(a.cantidad > 0)) continue
     const compra = compras.get(a.sku)
     let origen: OrigenCosto = 'SIN_DATO'
-    let detalle = 'Sin compra ni costo de lista: queda al costo contable'
+    let detalle = 'Sin lista, costo ni compra: queda al costo contable'
     let costoUsd: number | null = null
-    if (compra && compra.precio > 0) {
+    const dto = DESCUENTO_COMPRA[(a.marca || '').trim().toUpperCase()]
+    if (dto != null && a.listaUsd && a.listaUsd > 0) {
+      costoUsd = a.listaUsd * (1 - dto / 100)
+      origen = 'LISTA'
+      detalle = `Lista USD ${a.listaUsd.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} menos ${dto} %`
+    } else if (a.costoUsd && a.costoUsd > 0) {
+      costoUsd = a.costoUsd
+      origen = 'COSTO'
+      detalle = 'Costo en dólares cargado en el artículo'
+    } else if (compra && compra.precio > 0) {
       const enPesos = compra.moneda === 'ARS'
       const tcCompra = enPesos ? cotizacionDeFecha(compra.fecha, cots)?.tc ?? 0 : 1
       if (tcCompra > 0) {
@@ -105,11 +123,6 @@ export function armarInventarioReposicion(
         origen = 'COMPRA'
         detalle = `${compra.comprobante} del ${fechaAr(compra.fecha)}`
       }
-    }
-    if (origen === 'SIN_DATO' && a.costoUsd && a.costoUsd > 0) {
-      costoUsd = a.costoUsd
-      origen = 'LISTA'
-      detalle = 'Costo en dólares cargado en el artículo'
     }
     const costoReposicion = costoUsd == null ? a.costoContable : r2(costoUsd * cierre.tc)
     const valorContable = r2(a.cantidad * (a.costoContable ?? 0))
@@ -132,8 +145,9 @@ export function armarInventarioReposicion(
   filas.sort((x, y) => y.valorReposicion - x.valorReposicion || x.sku.localeCompare(y.sku))
 
   const porOrigen: InventarioReposicion['totales']['porOrigen'] = {
-    COMPRA: { articulos: 0, valorReposicion: 0, valorContable: 0 },
     LISTA: { articulos: 0, valorReposicion: 0, valorContable: 0 },
+    COSTO: { articulos: 0, valorReposicion: 0, valorContable: 0 },
+    COMPRA: { articulos: 0, valorReposicion: 0, valorContable: 0 },
     SIN_DATO: { articulos: 0, valorReposicion: 0, valorContable: 0 },
   }
   let valorUsd = 0
@@ -148,7 +162,7 @@ export function armarInventarioReposicion(
   const valorContable = r2(filas.reduce((s, f) => s + f.valorContable, 0))
   if (porOrigen.SIN_DATO.articulos) {
     avisos.push(
-      `${porOrigen.SIN_DATO.articulos} artículos no tienen compra cargada ni costo en dólares: quedan al costo contable. El total no es reposición completa.`
+      `${porOrigen.SIN_DATO.articulos} artículos no tienen precio de lista con descuento de marca, costo en dólares ni compra cargada: quedan al costo contable. El total no es reposición completa.`
     )
   }
   const sinCosto = filas.filter((f) => f.costoReposicion == null).length
@@ -165,7 +179,7 @@ export function armarInventarioReposicion(
   }
 }
 
-export const ORIGEN: Record<OrigenCosto, string> = { COMPRA: 'Última compra', LISTA: 'Costo de lista', SIN_DATO: 'Sin dato' }
+export const ORIGEN: Record<OrigenCosto, string> = { LISTA: 'Lista menos descuento', COSTO: 'Costo en dólares', COMPRA: 'Última compra', SIN_DATO: 'Sin dato' }
 export const nombreExcelReposicion = (fecha: string) => `Inventario a reposicion ${fecha.split('-').reverse().join('-')}.xlsx`
 
 export async function excelReposicion(inv: InventarioReposicion): Promise<Buffer> {
@@ -183,7 +197,7 @@ export async function excelReposicion(inv: InventarioReposicion): Promise<Buffer
   const tot = ws.addRow(['', 'TOTAL', '', '', '', '', '', '', inv.totales.valorReposicion, '', inv.totales.valorContable, inv.totales.diferencia])
   tot.font = { bold: true }
   ws.columns.forEach((c, i) => {
-    c.width = [18, 50, 14, 10, 16, 40, 12, 16, 18, 16, 18, 18][i] ?? 14
+    c.width = [18, 50, 14, 10, 22, 40, 12, 16, 18, 16, 18, 18][i] ?? 14
     if (i >= 6) c.numFmt = '#,##0.00'
   })
   ws.getRow(1).font = { bold: true, size: 13 }
@@ -191,7 +205,7 @@ export async function excelReposicion(inv: InventarioReposicion): Promise<Buffer
   const res = wb.addWorksheet('Resumen')
   const c2 = res.addRow(['Origen del costo', 'Artículos', 'Valor a reposición', 'Valor contable'])
   c2.font = { bold: true }
-  for (const k of ['COMPRA', 'LISTA', 'SIN_DATO'] as OrigenCosto[]) {
+  for (const k of ORIGENES) {
     const o = inv.totales.porOrigen[k]
     res.addRow([ORIGEN[k], o.articulos, o.valorReposicion, o.valorContable])
   }

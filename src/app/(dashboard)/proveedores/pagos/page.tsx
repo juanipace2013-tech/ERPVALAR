@@ -14,6 +14,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatCurrency } from '@/lib/utils'
 import { SicoreRetenciones } from '@/components/proveedores/SicoreRetenciones'
+import { useMotorContable } from '@/hooks/useMotorContable'
 
 interface OrdenListado {
   id: string
@@ -45,6 +46,7 @@ function fechaCorta(s: string) {
 }
 
 export default function PagosProveedoresPage() {
+  const sis = useMotorContable() ? 'Contabilidad' : 'Colppy'
   const router = useRouter()
   const [ordenes, setOrdenes] = useState<OrdenListado[]>([])
   const [cargando, setCargando] = useState(true)
@@ -77,7 +79,7 @@ export default function PagosProveedoresPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Pagos a proveedores</h1>
-          <p className="text-muted-foreground">Órdenes de pago armadas en el ERP y registradas en Colppy.</p>
+          <p className="text-muted-foreground">Órdenes de pago armadas en el ERP y registradas en {sis}.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={cargar} disabled={cargando}>

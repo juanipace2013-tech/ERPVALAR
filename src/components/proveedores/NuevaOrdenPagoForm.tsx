@@ -153,6 +153,16 @@ interface ErrorEnvio {
 
 // ── Formulario ──────────────────────────────────────────────────────────────
 
+/** Banco con el que arranca un medio de pago: la cuenta corriente en pesos del Galicia ("Cta Cte Galicia" en Colppy, "Banco Galicia" en Contabilidad) */
+function bancoPorDefecto<T extends { nombre: string }>(bancos: T[]): T | undefined {
+  const n = (b: T) => b.nombre.trim().toLowerCase()
+  return (
+    bancos.find((b) => n(b) === 'cta cte galicia' || n(b) === 'banco galicia') ??
+    bancos.find((b) => n(b).includes('galicia') && !/usd|u\$s|d[oó]lar/.test(n(b))) ??
+    bancos[0]
+  )
+}
+
 export default function NuevaOrdenPagoForm({
   proveedorInicial,
   facturasIniciales,
@@ -320,7 +330,7 @@ export default function NuevaOrdenPagoForm({
         const enCartera = new Set((p.cheques ?? []).map((c) => c.id))
         const validos = m.filter((x) => (x.endosoId ? enCartera.has(x.endosoId) : nombres.has(x.cuenta)))
         if (validos.length) return validos
-        const galicia = p.bancos.find((b) => b.nombre.trim().toLowerCase() === 'cta cte galicia') ?? p.bancos[0]
+        const galicia = bancoPorDefecto(p.bancos)
         return galicia ? [{ uid: nuevoUid(), cuenta: galicia.nombre, importe: '', auto: true, echeq: false, nroCheque: '', fechaCheque: '' }] : []
       })
       tocar()
@@ -549,7 +559,7 @@ export default function NuevaOrdenPagoForm({
       const fijos = ms.map((m) => (m.auto ? { ...m, auto: false, importe: Number.isFinite(importeMedio(m)) ? importeMedio(m).toFixed(2) : '' } : m))
       const suma = r2(fijos.reduce((a, m) => a + (Number.isFinite(aNumero(m.importe)) ? aNumero(m.importe) : 0), 0))
       const resto = totalAPagar !== null ? r2(totalAPagar - suma) : 0
-      const banco = prep.bancos[0]?.nombre ?? ''
+      const banco = bancoPorDefecto(prep.bancos)?.nombre ?? ''
       return [...fijos, { uid: nuevoUid(), cuenta: banco, importe: resto > 0 ? resto.toFixed(2) : '', auto: false, echeq: false, nroCheque: '', fechaCheque: '' }]
     })
     tocar()
@@ -691,7 +701,10 @@ export default function NuevaOrdenPagoForm({
         </div>
       )}
 
-      <fieldset disabled={enviando || bloqueado} className={`min-w-0 ${embebido ? 'space-y-4' : 'space-y-6'}`}>
+      <fieldset
+        disabled={enviando || bloqueado}
+        className={`min-w-0 [&_button[role=checkbox]]:border-gray-500 [&_button[role=checkbox]:not([data-state=checked])]:bg-white dark:[&_button[role=checkbox]:not([data-state=checked])]:bg-transparent ${embebido ? 'space-y-4' : 'space-y-6'}`}
+      >
         {/* Proveedor y fecha */}
         <Card>
           <CardHeader>

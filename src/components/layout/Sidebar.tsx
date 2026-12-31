@@ -292,6 +292,12 @@ const pantallas: NavItem[] = [
         roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
       },
       {
+        title: 'Inventario a reposición',
+        href: '/contabilidad/inventario-reposicion',
+        icon: FileSpreadsheet,
+        roles: ['ADMIN', 'GERENTE', 'CONTADOR'],
+      },
+      {
         title: 'Contabilidad en dólares',
         href: '/contabilidad/bimonetaria',
         icon: DollarSign,

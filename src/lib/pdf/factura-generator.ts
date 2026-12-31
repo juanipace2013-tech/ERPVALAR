@@ -82,6 +82,8 @@ export interface FacturaPDFData {
     otrosImpNacionalesIndirectos?: number
     total: number
   }
+  /** Leyenda de Ingresos Brutos CABA (Res. AGIP 169/26): comprobantes a consumidor final por operaciones en CABA */
+  leyendaIibbCaba?: string[] | null
   asociados?: Array<{ descripcion: string }>
   isVoided?: boolean
   /** FCE MiPyME (cbteTipo 201/206): vencimiento de pago y CBU del emisor */
@@ -157,6 +159,16 @@ export function documentoReceptorPdf(r: Pick<FacturaPDFData['receptor'], 'docTip
   const etiqueta = r.docTipoLabel ? `${r.docTipoLabel}:` : 'Doc:'
   const valor = ['CUIT', 'CUIL', 'CDI'].includes(r.docTipoLabel) ? fmtCuit(r.docNro) : r.docNro || '-'
   return `${etiqueta} ${valor}`
+}
+
+/**
+ * Leyenda de Ingresos Brutos CABA (Res. AGIP 169/26, desde el 01/01/2027): la
+ * alícuota del impuesto en los comprobantes a consumidor final por operaciones
+ * en CABA. Con Convenio Multilateral lleva además la segunda línea.
+ */
+export function leyendaIibbCaba(alicuota: number, convenioMultilateral: boolean): string[] {
+  const pct = alicuota.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return [`ALÍCUOTA ISIB CABA ${pct}%`, ...(convenioMultilateral ? ['APLICABLE SOBRE INGRESOS BRUTOS ATRIBUIDOS A CABA'] : [])]
 }
 
 /** Leyenda del receptor consumidor final (RG 5824/2026, Anexo II, A, Título II, inc. d) */
@@ -570,6 +582,12 @@ ${it.detalle}` : ''}`
     doc.text(fmtNum(ivaContenido), ML + 114, bandY + 10, { align: 'right' })
     doc.text('Otros Impuestos Nacionales Indirectos', ML + 78, bandY + 15.5, { align: 'right' })
     doc.text(fmtNum(t.otrosImpNacionalesIndirectos ?? 0), ML + 114, bandY + 15.5, { align: 'right' })
+    // Res. AGIP 169/26: alícuota de Ingresos Brutos CABA (no reemplaza la de la Ley 27.743: van las dos)
+    if (data.leyendaIibbCaba?.length) {
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(7)
+      doc.text(data.leyendaIibbCaba.slice(0, 2), ML + 4 + 56, bandY + 21, { align: 'center' })
+    }
   }
 
   // Derecha: totales

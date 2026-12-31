@@ -17,6 +17,7 @@ import {
 } from '@/lib/arca/fex-params'
 import { etiquetaIdFiscal, paisCliente } from '@/lib/cliente-exterior'
 import type { FacturaPDFData } from '@/lib/pdf/factura-generator'
+import { leyendaIibbCaba } from '@/lib/pdf/factura-generator'
 import { vincularLineasFactura } from '@/lib/facturacion/nc-unidades'
 
 const CONDICION_IVA_LABEL: Record<string, string> = {
@@ -38,6 +39,26 @@ function claseDe(cbteTipo: number): FacturaPDFData['clase'] {
 }
 
 /** Condición que imprime la E en el bloque del receptor (y la banda de totales) */
+/** ¿La provincia del cliente es la Ciudad de Buenos Aires? */
+export function esProvinciaCaba(provincia: string | null | undefined): boolean {
+  const p = (provincia ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '')
+  return ['caba', 'capitalfederal', 'ciudadautonomadebuenosaires', 'ciudaddebuenosaires', 'ciudadautonomabuenosaires'].includes(p)
+}
+
+/**
+ * Leyenda de Ingresos Brutos CABA (Res. AGIP 169/26) para un consumidor final
+ * con domicilio en CABA. La alícuota sale de IIBB_CABA_ALICUOTA (ej. "3" o
+ * "3,5"); sin ese dato no se imprime nada. IIBB_CABA_CONVENIO=0 quita la
+ * segunda línea (por defecto VAL ARG tributa por Convenio Multilateral).
+ */
+export function leyendaIibbCabaDe(provincia: string | null | undefined): string[] | null {
+  if (!esProvinciaCaba(provincia)) return null
+  const raw = (process.env.IIBB_CABA_ALICUOTA || '').trim().replace(',', '.')
+  const alicuota = Number(raw)
+  if (!raw || !Number.isFinite(alicuota) || alicuota < 0 || alicuota > 100) return null
+  return leyendaIibbCaba(alicuota, (process.env.IIBB_CABA_CONVENIO || '').trim() !== '0')
+}
+
 export const LEYENDA_IVA_EXPORTACION = 'IVA Exento - Operación de Exportación'
 
 function condicionVentaLabel(idCondicionPago: string | undefined): string {
@@ -179,6 +200,7 @@ export async function buildFacturaPdfData(invoiceId: string): Promise<FacturaPDF
   const domicilio = [r.address, r.city, r.province].filter(Boolean).join(', ') || null
   // Sin condición conocida el receptor va como consumidor final (= receptorDesdeCondicion)
   const condicionIva = CONDICION_IVA_LABEL[r.taxCondition ?? ''] ?? 'Consumidor Final'
+  const consumidorFinal = !esA && condicionIva === CONDICION_IVA_LABEL.CONSUMIDOR_FINAL
 
   return {
     letra,
@@ -202,8 +224,9 @@ export async function buildFacturaPdfData(invoiceId: string): Promise<FacturaPDF
       condicionIva,
       domicilio,
       // Leyenda "A CONSUMIDOR FINAL" (RG 5824/2026) en los datos del receptor
-      consumidorFinal: !esA && condicionIva === CONDICION_IVA_LABEL.CONSUMIDOR_FINAL,
+      consumidorFinal,
     },
+    leyendaIibbCaba: consumidorFinal ? leyendaIibbCabaDe(r.province) : null,
     items,
     totales: {
       netoGravado: subtotalNeto,

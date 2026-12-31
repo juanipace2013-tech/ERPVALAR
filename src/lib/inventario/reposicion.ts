@@ -4,7 +4,9 @@
  *
  * Orden de fuentes por artículo:
  *  1. Precio de lista en dólares menos el descuento de compra de la marca
- *     (regla de Santiago, 30/12/2026: GENEBRE 30 %, WINTERS 65 %, JMH/CENI 35 %).
+ *     (regla de Santiago, 30/12/2026: GENEBRE 30 %, WINTERS 65 %, JMH/CENI 35 %, FITTINOX 40 %,
+ *     BERMAD 35 % por ser de Todoválvulas). DANFOSS (Cavalieri/BMS) no tiene
+ *     regla: sale de la última factura.
  *  2. Costo en dólares cargado en el artículo (Todoválvulas y otras listas ya
  *     cargadas con su descuento).
  *  3. Última factura de compra cargada en el ERP: precio en pesos → dólares al
@@ -21,7 +23,7 @@ export type OrigenCosto = 'LISTA' | 'COSTO' | 'COMPRA' | 'SIN_DATO'
 export const ORIGENES: OrigenCosto[] = ['LISTA', 'COSTO', 'COMPRA', 'SIN_DATO']
 
 /** Descuento de compra sobre la lista en dólares, por marca (en %) */
-export const DESCUENTO_COMPRA: Record<string, number> = { GENEBRE: 30, WINTERS: 65, JMH: 35, CENI: 35 }
+export const DESCUENTO_COMPRA: Record<string, number> = { GENEBRE: 30, WINTERS: 65, JMH: 35, CENI: 35, FITTINOX: 40, BERMAD: 35 }
 
 export interface ArticuloStock {
   sku: string

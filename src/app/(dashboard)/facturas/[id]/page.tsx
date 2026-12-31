@@ -682,7 +682,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             variant="outline"
             onClick={() => {
               setNdFecha(fechaYmdLocal(new Date()))
-              setNdMoneda('FACTURA')
+              // Factura en dólares: la diferencia de cambio se debita en pesos (así las hace administración)
+              setNdMoneda(invoice.currency === 'USD' ? 'PESOS' : 'FACTURA')
               setNdOpen(true)
             }}
             disabled={!!ndBloqueada || !colppyApagado}
